@@ -205,9 +205,11 @@ type TelegramUpdate = {
   message?: {
     message_id: number;
     chat: { id: number };
-    from?: { id: number; first_name?: string; username?: string };
+    from?: { id: number; first_name?: string; username?: string; is_bot?: boolean };
     text?: string;
     contact?: { phone_number: string; user_id?: number };
+    /** Служебное «… закрепил(а) сообщение» — приходит, когда бот закрепляет панель. */
+    pinned_message?: unknown;
   };
   callback_query?: {
     id: string;
@@ -582,6 +584,11 @@ async function handleContactShared(
 async function handleMessage(message: NonNullable<TelegramUpdate["message"]>): Promise<void> {
   const chatId = message.chat.id;
   const text = message.text?.trim() ?? "";
+
+  // Служебные сообщения (бот закрепил панель владельца) и сообщения ботов —
+  // не ответ человека. Раньше на них проваливалось в «Выберите действие:», а
+  // в ожидании отзыва пустое служебное сообщение сохранилось бы как отзыв.
+  if (message.pinned_message || message.from?.is_bot) return;
 
   await ensureBotUser(chatId, message.from?.first_name, message.from?.username);
 
