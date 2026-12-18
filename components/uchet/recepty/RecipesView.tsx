@@ -11,18 +11,16 @@ import { cleanBouquetTitle } from "@/lib/uchet/recipe-names";
 import {
   applyRecipeToSite,
   createSiteProductFromRecipe,
-  importRecipesFromPosiflora,
   linkRecipeToProduct,
   saveRecipe,
   setRecipeActive,
   uploadRecipePhoto,
-  type ImportReport,
 } from "@/lib/uchet/recipe-actions";
 import { prepareImageForUpload } from "@/lib/prepare-image";
 import { formatMoney, formatQty } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
-import { CloseButton, Dialog, Panel } from "@/components/uchet/Overlay";
+import { CloseButton, Panel } from "@/components/uchet/Overlay";
 
 // ================================================================
 // Рецепты букетов: что собирают снова и снова.
@@ -41,7 +39,6 @@ type Props = {
   costs: Record<string, number>;
   canSite: boolean;
   isOwner: boolean;
-  isTraining: boolean;
 };
 
 type Shortage = { title: string; need: number; free: number };
@@ -57,16 +54,12 @@ function shortages(r: Recipe, index: Map<string, KassaItem>): Shortage[] {
   return out;
 }
 
-export function RecipesView({ recipes, items, products, costs, canSite, isOwner, isTraining }: Props) {
+export function RecipesView({ recipes, items, products, costs, canSite, isOwner }: Props) {
   const router = useRouter();
-  const toast = useToast();
   const index = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const [showHidden, setShowHidden] = useState(false);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [report, setReport] = useState<ImportReport | null>(null);
 
   const q = query.trim().toLowerCase();
   const visible = recipes.filter((r) => (showHidden || r.isActive) && (!q || `${r.title} ${r.nickname ?? ""}`.toLowerCase().includes(q)));
@@ -75,16 +68,6 @@ export function RecipesView({ recipes, items, products, costs, canSite, isOwner,
   // Одинаковые названия на сайте путают покупателя — подсказать маленькое название.
   const sameTitle = new Map<string, number>();
   for (const r of recipes.filter((x) => x.isActive)) sameTitle.set(r.title.toLowerCase(), (sameTitle.get(r.title.toLowerCase()) ?? 0) + 1);
-
-  async function runImport() {
-    setImporting(true);
-    const res = await importRecipesFromPosiflora().catch(() => ({ success: false as const, error: "Нет связи с сервером" }));
-    setImporting(false);
-    setImportOpen(false);
-    if (!res.success) return toast({ tone: "error", text: res.error });
-    setReport(res.data);
-    router.refresh();
-  }
 
   return (
     <div className={ui.page}>
@@ -95,16 +78,9 @@ export function RecipesView({ recipes, items, products, costs, canSite, isOwner,
             Букеты, которые собирают снова и снова. Цена по составу меняется вместе с ценами цветов. Из рецепта — сразу в чек или на витрину.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canSite && (
-            <button type="button" onClick={() => setImportOpen(true)} className={ui.btnSecondary}>
-              Загрузить из Posiflora
-            </button>
-          )}
-          <button type="button" onClick={() => setEditing("new")} className={ui.btnPrimary}>
-            + Новый рецепт
-          </button>
-        </div>
+        <button type="button" onClick={() => setEditing("new")} className={ui.btnPrimary}>
+          + Новый рецепт
+        </button>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -130,9 +106,7 @@ export function RecipesView({ recipes, items, products, costs, canSite, isOwner,
           <p className={`${ui.muted} mx-auto mt-1 max-w-md`}>
             {recipes.length
               ? "Попробуйте часть слова."
-              : canSite
-                ? "Заведите первый рецепт или загрузите те, что уже собраны в Posiflora."
-                : "Заведите первый рецепт: состав, фото и цена."}
+              : "Заведите первый рецепт: состав, фото и цена."}
           </p>
         </div>
       ) : (
@@ -196,12 +170,6 @@ export function RecipesView({ recipes, items, products, costs, canSite, isOwner,
         </div>
       )}
 
-      {isTraining && canSite && (
-        <p className={`${ui.muted} mt-6 max-w-2xl`}>
-          Учёт ещё не запущен: цены цветов ведёт Posiflora. «Загрузить из Posiflora» заодно обновляет цены и названия позиций из рецептов — так цена по составу совпадает с той, что там.
-        </p>
-      )}
-
       {editing && (
         <RecipeEditor
           recipe={editing === "new" ? null : editing}
@@ -219,60 +187,6 @@ export function RecipesView({ recipes, items, products, costs, canSite, isOwner,
         />
       )}
 
-      {importOpen && (
-        <Dialog label="Загрузить из Posiflora" onClose={importing ? undefined : () => setImportOpen(false)} dismissible={!importing}>
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold">Загрузить рецепты из Posiflora</h2>
-            {!importing && <CloseButton onClose={() => setImportOpen(false)} />}
-          </div>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-zinc-700">
-            <li>Перенесутся рецепты, которых здесь ещё нет. Уже перенесённые не трогаются.</li>
-            <li>Название — «Букет из …» без зелени и сухоцветов. Фото, состав и цена — как в Posiflora.</li>
-            <li>Цветы, которых нет на складе учёта, заведутся.{isTraining ? " Пока учёт не запущен, у цветов из рецептов обновятся названия и цены по Posiflora." : ""}</li>
-            <li>Букет на сайте свяжется сам, если фото совпало. Сайт сам не меняется — это отдельная кнопка в рецепте.</li>
-            <li>В Posiflora ничего не меняется: оттуда только читаем.</li>
-          </ul>
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            <button type="button" disabled={importing} onClick={() => setImportOpen(false)} className={ui.btnCancel}>
-              Отмена
-            </button>
-            <button type="button" disabled={importing} onClick={runImport} className={ui.btnPrimary}>
-              {importing ? "Загружаем… до минуты" : "Загрузить"}
-            </button>
-          </div>
-        </Dialog>
-      )}
-
-      {report && (
-        <Dialog label="Итог загрузки" onClose={() => setReport(null)}>
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold">
-              {report.created.length ? `Перенесено рецептов: ${report.created.length}` : "Новых рецептов нет"}
-            </h2>
-            <CloseButton onClose={() => setReport(null)} />
-          </div>
-          <div className="mt-3 space-y-3 text-sm text-zinc-700">
-            {report.created.length > 0 && <p>Связано с букетами сайта по фото: {report.linked} из {report.created.length}.</p>}
-            {report.skipped > 0 && <p>Уже были здесь и не тронуты: {report.skipped}.</p>}
-            {report.itemsCreated.length > 0 && <p>Заведены позиции склада: {report.itemsCreated.join(", ")}.</p>}
-            {report.itemsRefreshed.length > 0 && (
-              <details>
-                <summary className="cursor-pointer font-semibold">Обновлены позиции по Posiflora: {report.itemsRefreshed.length}</summary>
-                <ul className="mt-1 list-disc pl-5">{report.itemsRefreshed.map((t) => <li key={t}>{t}</li>)}</ul>
-              </details>
-            )}
-            {report.problems.length > 0 && (
-              <div className="rounded-xl bg-amber-50 p-3 text-amber-900">
-                <p className="font-semibold">Что не вышло:</p>
-                <ul className="mt-1 list-disc pl-5">{report.problems.map((t) => <li key={t}>{t}</li>)}</ul>
-              </div>
-            )}
-          </div>
-          <button type="button" onClick={() => setReport(null)} className={`${ui.btnPrimary} mt-5 w-full`}>
-            Понятно
-          </button>
-        </Dialog>
-      )}
     </div>
   );
 }
@@ -504,7 +418,6 @@ function RecipeEditor({
           </div>
           <p className="mt-2 text-xs text-zinc-500">
             {mode === "composition" ? "Меняется сама, когда меняются цены цветов на складе." : "Не зависит от цен цветов."}
-            {recipe?.posifloraPrice ? ` В Posiflora было ${formatMoney(recipe.posifloraPrice)}.` : ""}
           </p>
           {price.unpriced.length > 0 && <p className="mt-1 text-xs font-semibold text-amber-800">У {price.unpriced.length} позиций нет цены — по составу посчитано без них.</p>}
           {isOwner && cost > 0 && price.price > 0 && (

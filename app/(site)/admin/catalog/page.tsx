@@ -133,13 +133,21 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
           <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">Каталог букетов</h1>
         </div>
 
-        <Link
-          href="/admin/catalog/new"
-          className="flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 font-display text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition hover:bg-gold-600"
-        >
-          Добавить букет
-          <ArrowRightIcon className="h-4 w-4" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/catalog/yandex"
+            className="rounded-full border border-lavender-200 bg-white px-5 py-3.5 font-display text-sm font-semibold text-lavender-700 transition hover:bg-lavender-50"
+          >
+            Яндекс Карты
+          </Link>
+          <Link
+            href="/admin/catalog/new"
+            className="flex items-center gap-2 rounded-full bg-gold-500 px-6 py-3.5 font-display text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition hover:bg-gold-600"
+          >
+            Добавить букет
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
 
       {allProducts.length > 0 && (

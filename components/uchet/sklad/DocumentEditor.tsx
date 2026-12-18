@@ -328,7 +328,7 @@ export function DocumentEditor({ docType, initial, prefill, items, suppliers, re
                       <span className="font-body text-xs text-ink/45">{m.groupTitle ?? "без группы"}</span>
                     </span>
                     <span className="shrink-0 font-mono text-xs tabular-nums text-ink/45">
-                      у нас {formatQty(m.qty)} · Posiflora {formatQty(m.posifloraQty)}
+                      остаток {formatQty(m.qty)}
                     </span>
                   </button>
                 </li>
@@ -358,7 +358,7 @@ export function DocumentEditor({ docType, initial, prefill, items, suppliers, re
                     </p>
                     <p className="font-body text-xs text-ink/45">
                       {docType === "inventory" && item
-                        ? `по учёту ${formatQty(item.qty)} · в Posiflora ${formatQty(item.posifloraQty)}`
+                        ? `по учёту ${formatQty(item.qty)}`
                         : item?.groupTitle ?? ""}
                     </p>
                   </div>

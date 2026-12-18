@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createPosifloraOrder } from "@/lib/posiflora";
 import { getProductBySlug } from "@/lib/products";
 import { validatePromoCode, recordPromoCodeRedemption } from "@/lib/promo-codes";
-import { resolveOrCreateCustomerByPhone, refreshCustomerBonusBalance } from "@/lib/customer-sync";
+import { resolveOrCreateCustomerByPhone } from "@/lib/customer-sync";
 import { toE164RussianPhone } from "@/lib/phone-mask";
 import { notifyN8n, notifyStaffTelegram } from "@/lib/n8n";
 import { escapeTelegramHtml } from "@/lib/telegram/bot";
@@ -172,7 +171,7 @@ export async function POST(request: Request) {
   // {price: 1} за настоящий товар и оформить заказ почти бесплатно.
   // Раньше здесь пересчитывалась только СУММА (payload.items.reduce),
   // но цену за штуку клиент по-прежнему присылал сам и она шла прямиком
-  // в БД и в Posiflora без проверки.
+  // в БД без проверки.
   type ResolvedItem = { productId: string; name: string; size: string; price: number; quantity: number };
   const resolvedItems: ResolvedItem[] = [];
   let hasMadeToOrder = false;
@@ -250,14 +249,12 @@ export async function POST(request: Request) {
     discountAmount = promoResult.discountAmount;
   }
 
-  // Резолвим клиента по телефону — источник правды для ФИО/адреса заказа
-  // и связки с Posiflora, но НЕ для лимита списания бонусов (см. ниже).
+  // Резолвим клиента по телефону — к кому привязать заказ, но НЕ для
+  // лимита списания бонусов (см. ниже).
   let customerId: string | null = null;
-  let posifloraClientId: string | null = null;
   try {
     const resolved = await resolveOrCreateCustomerByPhone(payload.customerPhone, payload.customerName);
     customerId = resolved.customerId;
-    posifloraClientId = resolved.posifloraClientId;
   } catch (error) {
     console.error("Не удалось определить клиента для заказа:", error);
   }
@@ -281,7 +278,7 @@ export async function POST(request: Request) {
       const supabaseAdmin = getSupabaseAdmin();
       const { data: authCustomer } = await supabaseAdmin
         .from("customers")
-        .select("id, posiflora_client_id, bonus_balance")
+        .select("id, bonus_balance")
         .eq("auth_user_id", user.id)
         .maybeSingle();
 
@@ -293,19 +290,10 @@ export async function POST(request: Request) {
         // чужом личном кабинете. Номер из формы остаётся в заказе как
         // контакт — для связи и доставки.
         customerId = authCustomer.id;
-        posifloraClientId = authCustomer.posiflora_client_id ?? null;
         currentBonusBalance =
           typeof authCustomer.bonus_balance === "string"
             ? Number.parseFloat(authCustomer.bonus_balance)
             : (authCustomer.bonus_balance as number) ?? 0;
-
-        // Живой баланс прямо перед списанием — кэш мог отстать (см.
-        // BONUS_SYNC_STALE_MS), а здесь речь о реальном списании денег,
-        // а не просто отображении, так что освежаем в любом случае.
-        if (authCustomer.posiflora_client_id) {
-          const fresh = await refreshCustomerBonusBalance(authCustomer.id, authCustomer.posiflora_client_id);
-          if (fresh !== null) currentBonusBalance = fresh;
-        }
       }
     }
   } catch (error) {
@@ -323,22 +311,6 @@ export async function POST(request: Request) {
   const timeSlot = TIME_SLOTS.find((slot) => slot.id === payload.deliveryTimeSlot);
   const orderNumber = generateOrderNumber();
 
-  // --- Posiflora (мок) ---
-  // Вызываем до записи в Supabase, чтобы сразу сохранить posiflora_order_id
-  // и bonus_earned одним insert'ом, без промежуточного update.
-  // Заказ в Posiflora заводит флорист руками: их API не позволяет привязать
-  // состав к заказу (см. lib/posiflora/orders.ts). Здесь остаётся точка
-  // подключения на будущее — сейчас она ничего не отправляет.
-  const posifloraResult = await createPosifloraOrder({
-    orderNumber,
-    posifloraClientId,
-    customerName: payload.customerName,
-    customerPhone: payload.customerPhone,
-    items: resolvedItems,
-    bonusUsed,
-    currentBonusBalance,
-  });
-
   // --- Supabase: запись заказа ---
   const supabaseAdmin = getSupabaseAdmin();
 
@@ -346,7 +318,6 @@ export async function POST(request: Request) {
     .from("orders")
     .insert({
       order_number: orderNumber,
-      posiflora_order_id: posifloraResult.posifloraOrderId,
       customer_id: customerId,
 
       customer_name: payload.customerName,
@@ -374,7 +345,6 @@ export async function POST(request: Request) {
       delivery_price: deliveryPrice,
       discount_total: discountAmount,
       bonus_used: bonusUsed,
-      bonus_earned: posifloraResult.bonusEarned,
       total_amount: totalAmount,
 
       status: "new",
@@ -391,26 +361,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Не удалось сохранить заказ" }, { status: 500 });
   }
 
-  // --- Supabase: обновляем кэш баланса бонусов клиента после списания/начисления ---
-  // Best-effort — заказ уже создан, сбой здесь не должен превращаться в
-  // ошибку оформления, просто на следующей загрузке /account баланс может
-  // на секунду отстать (там дальше живой запрос в Posiflora всё равно всё поправит).
-  // Кэш баланса СБРАСЫВАЕМ, а не переписываем расчётным числом: сколько
-  // бонусов у клиента на самом деле, знает только Posiflora, и начислит их
-  // она, когда флорист проведёт заказ. Обнулённая отметка заставит
-  // следующий показ /account спросить живой баланс вместо устаревшего.
-  if (customerId) {
-    const { error: bonusUpdateError } = await supabaseAdmin
-      .from("customers")
-      .update({ bonus_balance_synced_at: null })
-      .eq("id", customerId);
-
-    if (bonusUpdateError) {
-      console.error("Не удалось сбросить кэш баланса бонусов после заказа:", bonusUpdateError);
-    }
-  }
-
-  // --- Supabase: фиксируем использование промокода (best-effort, как и баланс бонусов выше) ---
+  // --- Supabase: фиксируем использование промокода (best-effort: сбой не отменяет заказ) ---
   if (promoCodeId) {
     await recordPromoCodeRedemption(promoCodeId, order.id, payload.customerPhone, discountAmount);
   }

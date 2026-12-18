@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { BonusMoveRow, CustomerRow, PosifloraCustomer, Purchase } from "@/lib/uchet/customers";
-import { adjustBonus, importPosifloraCustomers, loadCustomerHistory, updateCustomer } from "@/lib/uchet/customer-actions";
+import type { BonusMoveRow, CustomerRow, Purchase } from "@/lib/uchet/customers";
+import { adjustBonus, loadCustomerHistory, updateCustomer } from "@/lib/uchet/customer-actions";
 import { formatDate, formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
@@ -21,19 +21,7 @@ function prettyPhone(p: string): string {
  * Клиенты: одна база на сайт и магазин. Видно, кто сколько раз покупал,
  * на сколько и когда последний раз; в карточке — история и заметка.
  */
-export function CustomersView({
-  customers,
-  query,
-  posiflora,
-  posifloraError,
-  bonusesEnabled,
-}: {
-  customers: CustomerRow[];
-  query: string;
-  posiflora: PosifloraCustomer[];
-  posifloraError: string | null;
-  bonusesEnabled: boolean;
-}) {
+export function CustomersView({ customers, query }: { customers: CustomerRow[]; query: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const [q, setQ] = useState(query);
@@ -69,9 +57,6 @@ export function CustomersView({
         </p>
       </section>
 
-      {posiflora.length > 0 && <PosifloraImport list={posiflora} />}
-      {posifloraError && <p className="rounded-xl bg-zinc-100 px-4 py-3 text-sm text-zinc-600">Клиентов Posiflora сверить не удалось: {posifloraError.slice(0, 160)}</p>}
-
       <section className={ui.card}>
         {customers.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-zinc-500">{query ? "Никого не нашли." : "Пока никого."}</p>
@@ -100,7 +85,7 @@ export function CustomersView({
         )}
       </section>
 
-      {open && <CustomerCard c={open} bonusesEnabled={bonusesEnabled} onClose={() => setOpenId(null)} />}
+      {open && <CustomerCard c={open} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
@@ -114,47 +99,7 @@ function Cell({ value, label }: { value: string; label: string }) {
   );
 }
 
-function PosifloraImport({ list }: { list: PosifloraCustomer[] }) {
-  const router = useRouter();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const withPhone = list.filter((c) => c.phone);
-
-  async function run() {
-    setBusy(true);
-    const result = await importPosifloraCustomers(withPhone.map((c) => c.id)).catch(() => ({ success: false as const, error: "Не получилось — обновите страницу" }));
-    setBusy(false);
-    if (!result.success) return toast({ tone: "error", text: result.error });
-    toast({ tone: "ok", text: `Перенесено: ${result.data.added}` });
-    router.refresh();
-  }
-
-  return (
-    <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
-      <p className="font-semibold text-zinc-900">В Posiflora есть клиенты, которых нет здесь: {list.length}</p>
-      <p className="mt-1 text-sm text-zinc-700">
-        Перенесутся имя, телефон, день рождения и баланс бонусов. В Posiflora ничего не изменится. {withPhone.length < list.length && `Без телефона — ${list.length - withPhone.length}, их не переносим.`}
-      </p>
-      <ul className="mt-2 text-sm text-zinc-700">
-        {list.slice(0, 8).map((c) => (
-          <li key={c.id}>
-            {c.name}
-            {c.ordersQty > 0 && <span className="text-zinc-500"> · заказов {c.ordersQty}</span>}
-            {c.points > 0 && <span className="text-zinc-500"> · бонусов {c.points}</span>}
-          </li>
-        ))}
-        {list.length > 8 && <li className="text-zinc-500">и ещё {list.length - 8}</li>}
-      </ul>
-      {withPhone.length > 0 && (
-        <button type="button" disabled={busy} onClick={run} className={`${ui.btnPrimary} mt-3`}>
-          {busy ? "…" : `Перенести (${withPhone.length})`}
-        </button>
-      )}
-    </section>
-  );
-}
-
-function CustomerCard({ c, bonusesEnabled, onClose }: { c: CustomerRow; bonusesEnabled: boolean; onClose: () => void }) {
+function CustomerCard({ c, onClose }: { c: CustomerRow; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [name, setName] = useState(c.name ?? "");
@@ -211,8 +156,7 @@ function CustomerCard({ c, bonusesEnabled, onClose }: { c: CustomerRow; bonusesE
           <Stat label="бонусы" value={formatMoney(c.bonusBalance)} />
         </section>
         <p className="-mt-4 text-xs text-zinc-500">
-          {c.hasAccount ? "Есть вход на сайт" : "Входа на сайт нет"} · {c.inPosiflora ? "связан с Posiflora — бонусы оттуда" : "в Posiflora не связан"} · в базе с{" "}
-          {formatDate(c.createdAt)}
+          {c.hasAccount ? "Есть вход на сайт" : "Входа на сайт нет"} · в базе с {formatDate(c.createdAt)}
         </p>
 
         <section className="space-y-3">
@@ -259,7 +203,7 @@ function CustomerCard({ c, bonusesEnabled, onClose }: { c: CustomerRow; bonusesE
           )}
         </section>
 
-        <BonusSection customerId={c.id} enabled={bonusesEnabled} moves={bonuses} />
+        <BonusSection customerId={c.id} moves={bonuses} />
       </div>
     </Panel>
   );
@@ -271,11 +215,11 @@ const MOVE_LABEL: Record<string, string> = {
   reverse: "снято при отмене",
   return: "возвращено при отмене",
   manual: "вручную",
-  import: "перенос из Posiflora",
+  import: "начальный остаток",
 };
 
-/** История бонусов и ручная правка — только когда бонусы ведёт Учёт. */
-function BonusSection({ customerId, enabled, moves }: { customerId: string; enabled: boolean; moves: BonusMoveRow[] }) {
+/** История бонусов и ручная правка. */
+function BonusSection({ customerId, moves }: { customerId: string; moves: BonusMoveRow[] }) {
   const router = useRouter();
   const toast = useToast();
   const [sign, setSign] = useState<1 | -1>(1);
@@ -294,14 +238,6 @@ function BonusSection({ customerId, enabled, moves }: { customerId: string; enab
     router.refresh();
   }
 
-  if (!enabled) {
-    return (
-      <section>
-        <h3 className={ui.label}>Бонусы</h3>
-        <p className="mt-2 text-sm text-zinc-500">Пока бонусы ведёт Posiflora — история и правка там. Переход — в «Настройках».</p>
-      </section>
-    );
-  }
   return (
     <section>
       <h3 className={ui.label}>Бонусы</h3>

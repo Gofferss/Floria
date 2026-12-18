@@ -1,5 +1,6 @@
 "use client";
 
+import { CARRY_OVER_METHOD } from "@/lib/uchet/carry-over";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createShopOrder, updateShopOrder, type ShopOrderFields } from "@/lib/uchet/shop-order-actions";
@@ -40,9 +41,6 @@ const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Simferopol" 
 const day = (offset: number) => dayFmt.format(new Date(Date.now() + offset * 86_400_000));
 
 type Prepay = "none" | "full" | "part";
-
-/** Служебный способ «Внесено в Posiflora» — для переноса заказов в день запуска (миграция 034). */
-const CARRY_OVER = "posiflora";
 
 type Props = {
   order: WorkOrder | null;
@@ -345,21 +343,21 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
                       {m.title}
                     </button>
                   ))}
-                  {/* Перенос заказа из Posiflora в день запуска (034): деньги уже там. */}
+                  {/* Заказ, принятый до запуска Учёта (034): деньги за него уже получены. */}
                   <button
                     type="button"
-                    onClick={() => setMethod(CARRY_OVER)}
-                    aria-pressed={method === CARRY_OVER}
-                    className={`${ui.chip} ${method === CARRY_OVER ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200"}`}
+                    onClick={() => setMethod(CARRY_OVER_METHOD)}
+                    aria-pressed={method === CARRY_OVER_METHOD}
+                    className={`${ui.chip} ${method === CARRY_OVER_METHOD ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200"}`}
                   >
-                    Внесено в Posiflora · перенос
+                    Внесено до запуска Учёта
                   </button>
                 </div>
                 {!shiftOpen && <p className="mt-3 text-sm text-red-700">Смена не открыта — предоплату не принять. Откройте смену или оформите без предоплаты.</p>}
                 {prepayAmount > 0 &&
-                  (method === CARRY_OVER ? (
+                  (method === CARRY_OVER_METHOD ? (
                     <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                      Только для заказа, перенесённого из Posiflora: {formatMoney(prepayAmount)} уже получены там. По заказу они засчитаются, а в кассу смены, выручку и бонусы не пойдут.
+                      Только для заказа, который приняли до запуска Учёта: {formatMoney(prepayAmount)} уже получены раньше. По заказу они засчитаются, а в кассу смены, выручку и бонусы не пойдут.
                     </p>
                   ) : (
                     <p className="mt-3 text-sm text-zinc-600">Пробьётся чеком в смене: {formatMoney(prepayAmount)}</p>

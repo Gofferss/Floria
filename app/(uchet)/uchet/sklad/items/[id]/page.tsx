@@ -42,43 +42,20 @@ export default async function SkladItemPage({ params }: { params: Promise<{ id: 
 
         <aside className="flex flex-col gap-4">
           <div className="rounded-2xl border border-zinc-200 bg-white p-6">
-            <h2 className="font-display text-xs font-semibold uppercase tracking-wide text-ink/50">Остаток у нас</h2>
+            <h2 className="font-display text-xs font-semibold uppercase tracking-wide text-ink/50">Остаток</h2>
             <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-ink">
               {stock.isTracked ? `${formatQty(stock.qty)} ${stock.unit}` : "не ведётся"}
             </p>
             {stock.oldestBatchDays !== null && (
               <p className="mt-1 font-body text-xs text-ink/55">самая старая партия лежит {stock.oldestBatchDays} дн.</p>
             )}
+            <p className="mt-3 font-body text-sm text-ink/70">Двигалась: {daysLabel(daysSince(stock.lastMovementAt))}</p>
             {withCosts && (
-              <p className="mt-3 font-body text-sm text-ink/70">
+              <p className="mt-1 font-body text-sm text-ink/70">
                 Себестоимость: <span className="font-mono">{stock.avgCost ? formatMoney(stock.avgCost) : "—"}</span>
               </p>
             )}
             <p className="mt-3 font-body text-xs text-ink/45">Меняется только документами — приходом, списанием, инвентаризацией.</p>
-          </div>
-
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6">
-            <h2 className="font-display text-xs font-semibold uppercase tracking-wide text-ink/50">В Posiflora</h2>
-            <p
-              className={`mt-2 font-mono text-3xl font-semibold tabular-nums ${
-                (stock.posifloraQty ?? 0) < 0 ? "text-red-700" : "text-ink"
-              }`}
-            >
-              {stock.posifloraQty === null ? "—" : formatQty(stock.posifloraQty)}
-            </p>
-            {(stock.posifloraQty ?? 0) < 0 && (
-              <p className="mt-1 font-body text-xs text-red-700">
-                Продано больше, чем пришло. Обычно значит, что закупку не провели приходом.
-              </p>
-            )}
-            <ul className="mt-3 space-y-1 font-body text-sm text-ink/70">
-              <li>Двигалась: {daysLabel(daysSince(stock.lastMovementAt))}</li>
-              {withCosts && stock.posifloraUnitCost !== null && <li>Себестоимость: ≈ {formatMoney(stock.posifloraUnitCost)}</li>}
-              {(stock.posifloraTrainingQty ?? 0) !== 0 && (
-                <li>На тренировочном складе: {formatQty(stock.posifloraTrainingQty)}</li>
-              )}
-            </ul>
-            <p className="mt-3 font-body text-xs text-ink/45">Снимок {formatDateTime(stock.snapshotAt)}</p>
           </div>
         </aside>
       </div>
@@ -87,7 +64,7 @@ export default async function SkladItemPage({ params }: { params: Promise<{ id: 
         <h2 className="font-display text-lg font-semibold text-ink">Движения</h2>
         {movements.length === 0 ? (
           <p className="mt-3 font-body text-sm text-ink/55">
-            В нашем учёте движений ещё нет. История Posiflora по этой позиции осталась в Posiflora.
+            Движений ещё нет.
           </p>
         ) : (
           <div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white">

@@ -1,3 +1,4 @@
+import { CARRY_OVER_METHOD } from "@/lib/uchet/carry-over";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 // ================================================================
@@ -163,7 +164,7 @@ export async function getShiftTotals(shiftId: string): Promise<{ count: number; 
     .select("total, pos_payments(amount, pos_payment_methods(title, sort))")
     .eq("shift_id", shiftId)
     .eq("status", "paid")
-    // Предоплата, перенесённая из Posiflora, — не выручка этой смены (034).
+    // Предоплата, полученная до запуска Учёта, — не выручка этой смены (034).
     .eq("carried_over", false);
   if (error) throw new Error(`Итоги смены: ${error.message}`);
 
@@ -200,8 +201,7 @@ export async function listPaymentMethods(): Promise<PaymentMethodOption[]> {
     .from("pos_payment_methods")
     .select("code, title, is_cash")
     .eq("is_active", true)
-    // «Внесено в Posiflora» — служебный способ для переноса заказов (034), не для кассы.
-    .neq("code", "posiflora")
+    .neq("code", CARRY_OVER_METHOD)
     .order("sort");
   if (error) throw new Error(`Способы оплаты: ${error.message}`);
   return (data ?? []).map((m) => ({ code: m.code, title: m.title, isCash: m.is_cash }));
@@ -305,7 +305,6 @@ export type KassaItem = {
   title: string;
   groupId: string | null;
   price: number | null;
-  /** Остаток для показа: в тренировке — по Posiflora, как и на складе. */
   qty: number;
   minQty: number | null;
   isTracked: boolean;
@@ -326,14 +325,13 @@ export type KassaGroup = { id: string; title: string; icon: string | null; kind:
 const STANDALONE_KINDS = new Set(["gift", "print", "service", "bouquet"]);
 
 export async function listKassaAssortment(
-  locationId: string,
-  isTraining: boolean
+  locationId: string
 ): Promise<{ items: KassaItem[]; groups: KassaGroup[]; frequent: string[] }> {
   const admin = getSupabaseAdmin();
-  const [items, groups, fresh, freq, held, vitrineStems] = await Promise.all([
+  const [items, groups, fresh, freq, held, vitrineStems, recipeItems] = await Promise.all([
     admin
       .from("inv_items")
-      .select("id, title, group_id, sale_price, min_qty, is_tracked, fresh_days, photo_url, inv_groups(kind), inv_stock(qty, location_id), inv_posiflora_snapshot(qty, movements)")
+      .select("id, title, group_id, sale_price, min_qty, is_tracked, fresh_days, photo_url, inv_groups(kind), inv_stock(qty, location_id)")
       .eq("is_active", true)
       .order("title")
       .limit(2000),
@@ -359,6 +357,7 @@ export async function listKassaAssortment(
       .select("item_id, qty, pos_bouquets!inner(status, location_id)")
       .eq("pos_bouquets.status", "vitrine")
       .eq("pos_bouquets.location_id", locationId),
+    admin.from("pos_recipe_items").select("item_id, pos_recipes!inner(is_active)").eq("pos_recipes.is_active", true).limit(5000),
   ]);
   if (items.error) throw new Error(`Ассортимент: ${items.error.message}`);
   if (groups.error) throw new Error(`Группы: ${groups.error.message}`);
@@ -388,22 +387,16 @@ export async function listKassaAssortment(
     photo_url: string | null;
     inv_groups: { kind: string } | { kind: string }[] | null;
     inv_stock: { qty: number | string; location_id: string }[] | null;
-    inv_posiflora_snapshot: { qty: number | string; movements: number | null } | { qty: number | string; movements: number | null }[] | null;
   };
 
-  const movements = new Map<string, number>();
-
   const list: KassaItem[] = ((items.data ?? []) as unknown as ItemRow[]).map((r) => {
-    const own = (r.inv_stock ?? []).filter((s) => s.location_id === locationId).reduce((s, x) => s + num(x.qty), 0);
-    const snap = one(r.inv_posiflora_snapshot);
     const kind = one(r.inv_groups)?.kind ?? "other";
-    if (snap?.movements) movements.set(r.id, snap.movements);
     return {
       id: r.id,
       title: r.title,
       groupId: r.group_id,
       price: r.sale_price === null ? null : num(r.sale_price),
-      qty: isTraining && snap ? num(snap.qty) : own,
+      qty: (r.inv_stock ?? []).filter((s) => s.location_id === locationId).reduce((s, x) => s + num(x.qty), 0),
       minQty: r.min_qty === null ? null : num(r.min_qty),
       isTracked: r.is_tracked,
       standalone: STANDALONE_KINDS.has(kind) || !r.is_tracked,
@@ -421,10 +414,12 @@ export async function listKassaAssortment(
   }
   const frequent = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id]) => id);
 
-  // Пока своих продаж мало, дополняем самыми ходовыми по Posiflora — иначе
-  // в первые дни «Частые» пустовали бы, хотя что ходовое, известно.
+  // Пока своих продаж мало, дополняем тем, что чаще всего стоит в рецептах, —
+  // иначе в первые дни «Частые» пустовали бы.
   if (frequent.length < 12) {
-    const fill = [...movements.entries()]
+    const inRecipes = new Map<string, number>();
+    for (const l of recipeItems.data ?? []) inRecipes.set(l.item_id, (inRecipes.get(l.item_id) ?? 0) + 1);
+    const fill = [...inRecipes.entries()]
       .filter(([id]) => !counts.has(id) && list.some((i) => i.id === id && !i.standalone))
       .sort((a, b) => b[1] - a[1])
       .map(([id]) => id);

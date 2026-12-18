@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DayMark, EmployeePay, Payroll } from "@/lib/uchet/payroll";
-import { addAdjustment, addPayout, deleteAdjustment, deletePayout, linkPosifloraWorker, setPayScheme, setWorkDay } from "@/lib/uchet/payroll-actions";
+import { addAdjustment, addPayout, deleteAdjustment, deletePayout, setPayScheme, setWorkDay } from "@/lib/uchet/payroll-actions";
 import { PAY_KINDS, PAYOUT_METHODS, SALES_BASES, describeScheme, type PayKind, type PayPart, type SalesBase } from "@/lib/uchet/pay-parts";
 import { formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
@@ -53,7 +53,6 @@ export function PayPanel({ e, payroll, onClose }: { e: EmployeePay; payroll: Pay
         <Timesheet e={e} payroll={payroll} busy={busy} run={run} />
         <Adjustments e={e} month={payroll.month} busy={busy} run={run} />
         <Payouts e={e} today={payroll.today} busy={busy} run={run} />
-        <PosifloraLink e={e} payroll={payroll} busy={busy} run={run} />
       </div>
     </Panel>
   );
@@ -254,7 +253,7 @@ function Timesheet({ e, payroll, busy, run }: { e: EmployeePay; payroll: Payroll
               disabled={future}
               onClick={() => toggle(d)}
               aria-pressed={d.worked}
-              aria-label={`${fmtDay(d.day)}: ${d.worked ? "работал" : "не работал"}${d.manual !== null ? ", отмечено вручную" : d.auto ? (d.auto === "posiflora" ? ", по смене Posiflora" : ", по входу с PIN") : ""}`}
+              aria-label={`${fmtDay(d.day)}: ${d.worked ? "работал" : "не работал"}${d.manual !== null ? ", отмечено вручную" : d.auto ? ", по входу с PIN" : ""}`}
               className={`relative flex h-10 items-center justify-center rounded-lg text-sm tabular-nums transition ${
                 future ? "text-zinc-300" : d.worked ? "bg-lavender-600 font-semibold text-white" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
               }`}
@@ -266,7 +265,7 @@ function Timesheet({ e, payroll, busy, run }: { e: EmployeePay; payroll: Payroll
         })}
       </div>
       <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-        Касание — работал / не работал. Сами ставятся дни по сменам Posiflora (до запуска) и по входу с PIN (после). Точка в углу — отмечено вручную.
+        Касание — работал / не работал. Дни, когда человек вошёл с PIN, ставятся сами. Точка в углу — отмечено вручную.
       </p>
     </section>
   );
@@ -388,34 +387,7 @@ function Payouts({ e, today, busy, run }: { e: EmployeePay; today: string; busy:
       <button type="button" disabled={busy || !amount} onClick={add} className={`${ui.btnSecondary} mt-2 min-h-[38px] w-full`}>
         Записать выдачу
       </button>
-      <p className="mt-1 text-xs text-zinc-500">Выдачи из кассы Учёта (Смена → Изъять → Зарплата) появляются здесь сами. Из кассы Posiflora — впишите вручную.</p>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------
-// Связь с Posiflora
-// ---------------------------------------------------------------
-
-function PosifloraLink({ e, payroll, busy, run }: { e: EmployeePay; payroll: Payroll; busy: boolean; run: Run }) {
-  const free = payroll.posifloraWorkers.filter((w) => w.id === e.posifloraWorkerId || payroll.unlinked.some((u) => u.id === w.id));
-  return (
-    <section>
-      <h3 className={ui.label}>В Posiflora</h3>
-      <select
-        value={e.posifloraWorkerId ?? ""}
-        disabled={busy}
-        onChange={(ev) => run(() => linkPosifloraWorker(e.id, ev.target.value || null), "Связь сохранена")}
-        className={`${ui.fieldSm} mt-2`}
-      >
-        <option value="">— нет в Posiflora —</option>
-        {free.map((w) => (
-          <option key={w.id} value={w.id}>
-            {w.name}
-          </option>
-        ))}
-      </select>
-      <p className="mt-1 text-xs text-zinc-500">До запуска учёта личные продажи и смены человека берутся отсюда.</p>
+      <p className="mt-1 text-xs text-zinc-500">Выдачи из кассы Учёта (Смена → Изъять → Зарплата) появляются здесь сами. Остальное впишите вручную.</p>
     </section>
   );
 }

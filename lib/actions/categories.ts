@@ -8,13 +8,7 @@ import { canUseSiteAdmin } from "@/lib/auth/roles";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 // ================================================================
-// Server Actions для /admin/categories. Категории, синхронизированные
-// из Posiflora (lib/posiflora/catalog.ts), тоже можно редактировать
-// здесь — синк трогает только name/is_active и никогда не трогает
-// subtitle/image_url/sort_order, так что правки куратора переживают
-// следующий синк. Категории, созданные вручную, получают
-// posiflora_category_id = null (колонка nullable и unique, несколько
-// NULL допустимы) — синк их не видит и не тронет.
+// Server Actions для /admin/categories.
 // ================================================================
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };

@@ -40,11 +40,8 @@ type Props = {
 };
 
 /**
- * Склад: найти позицию и сделать с ней что-то, не уходя со списка.
- *
- * Пока учёт не запущен, главная цифра — остаток Posiflora: это реальность
- * магазина. После запуска главной станет наш журнал, а Posiflora уйдёт в
- * подпись. Экран переключается сам, по месту хранения по умолчанию.
+ * Склад: найти позицию и сделать с ней что-то, не уходя со списка. Остаток —
+ * по нашему журналу в текущем месте: до запуска это «Тренировка».
  */
 export function StockView({ rows, groups, reasons, withCosts, isTraining }: Props) {
   const router = useRouter();
@@ -76,22 +73,21 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
     }
   }, [sort]);
 
-  const mainQty = (r: StockRow) => (isTraining ? r.posifloraQty ?? 0 : r.qty);
-  const costOf = (r: StockRow) => (r.avgCost && r.avgCost > 0 ? r.avgCost : r.posifloraUnitCost ?? 0);
+  const costOf = (r: StockRow) => Math.max(r.avgCost ?? 0, 0);
   const isStale = (r: StockRow) =>
     (r.freshDays !== null && r.oldestBatchDays !== null && r.oldestBatchDays >= r.freshDays) ||
-    (mainQty(r) > 0 && (daysSince(r.lastMovementAt) ?? Infinity) > STALE_DAYS);
+    (r.qty > 0 && (daysSince(r.lastMovementAt) ?? Infinity) > STALE_DAYS);
 
   const matchesChip = (r: StockRow, c: Chip) => {
     if (c === "hidden") return !r.isActive;
     if (!r.isActive) return false;
     switch (c) {
       case "instock":
-        return mainQty(r) > 0;
+        return r.qty > 0;
       case "low":
-        return r.minQty !== null && mainQty(r) < r.minQty;
+        return r.minQty !== null && r.qty < r.minQty;
       case "negative":
-        return mainQty(r) < 0;
+        return r.qty < 0;
       case "stale":
         return isStale(r);
       case "noprice":
@@ -109,19 +105,19 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
     const base = rows.filter((r) => !group || r.groupId === group);
     return Object.fromEntries(CHIPS.map((c) => [c.key, base.filter((r) => matchesChip(r, c.key)).length])) as Record<Chip, number>;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, group, isTraining]);
+  }, [rows, group]);
 
   const groupTiles = useMemo(() => {
     return groups
       .filter((g) => g.isActive)
       .map((g) => {
         const inGroup = rows.filter((r) => r.groupId === g.id && matchesChip(r, chip === "hidden" ? "hidden" : "all"));
-        return { ...g, count: inGroup.length, negative: inGroup.filter((r) => mainQty(r) < 0).length };
+        return { ...g, count: inGroup.length, negative: inGroup.filter((r) => r.qty < 0).length };
       })
       .filter((g) => g.count > 0)
       .sort((a, b) => b.count - a.count);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, rows, chip, isTraining]);
+  }, [groups, rows, chip]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -130,13 +126,13 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
     const val = (r: StockRow): number | string => {
       switch (sort.key) {
         case "qty":
-          return mainQty(r);
+          return r.qty;
         case "price":
           return r.salePrice ?? -1;
         case "cost":
           return costOf(r);
         case "value":
-          return Math.max(mainQty(r), 0) * costOf(r);
+          return Math.max(r.qty, 0) * costOf(r);
         case "moved":
           return r.lastMovementAt ?? "";
         default:
@@ -150,9 +146,9 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
       return ((x as number) - (y as number)) * dir;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, group, chip, query, sort, isTraining]);
+  }, [rows, group, chip, query, sort]);
 
-  const totalValue = withCosts ? visible.reduce((s, r) => s + Math.max(mainQty(r), 0) * costOf(r), 0) : null;
+  const totalValue = withCosts ? visible.reduce((s, r) => s + Math.max(r.qty, 0) * costOf(r), 0) : null;
   const openRow = openId ? rows.find((r) => r.id === openId) ?? null : null;
 
   function toggleSort(key: SortKey) {
@@ -322,7 +318,7 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
             </thead>
             <tbody>
               {visible.map((r) => {
-                const q = mainQty(r);
+                const q = r.qty;
                 const low = r.minQty !== null && q < r.minQty;
                 const stale = isStale(r);
                 const moved = daysSince(r.lastMovementAt);
@@ -368,7 +364,6 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
                       {r.isTracked ? (
                         <>
                           {formatQty(q)} <span className="text-xs text-zinc-400">{r.unit}</span>
-                          {isTraining && r.qty !== 0 && <span className="block text-[11px] font-normal text-amber-700">трен. {formatQty(r.qty)}</span>}
                         </>
                       ) : (
                         "—"

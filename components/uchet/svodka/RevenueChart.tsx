@@ -9,7 +9,7 @@ import { compactMoney, fmtMonthShort, fmtPoint, niceTicks } from "./fmt";
 /**
  * Выручка по дням (или по месяцам за год). Один ряд — один цвет, без
  * легенды: что это, говорит заголовок. Подробности дня — в подсказке по
- * наведению или касанию; там же прибыль, чтобы не рисовать второй ряд.
+ * наведению или касанию.
  * Сегодняшний столбик светлее: день ещё идёт.
  */
 export function RevenueChart({ points, step, today }: { points: SeriesPoint[]; step: "day" | "month"; today: string }) {
@@ -20,7 +20,6 @@ export function RevenueChart({ points, step, today }: { points: SeriesPoint[]; s
   const ticks = niceTicks(max);
   const top = ticks[ticks.length - 1] || 1;
   const isNow = (p: SeriesPoint) => (step === "day" ? p.date === today : p.date.slice(0, 7) === today.slice(0, 7));
-  const withProfit = points.some((p) => p.profit !== null);
 
   // Подписи под столбиками — не под каждым, а чтобы не слипались.
   const labelAt = (i: number) => {
@@ -56,7 +55,6 @@ export function RevenueChart({ points, step, today }: { points: SeriesPoint[]; s
               <tr>
                 <th className={ui.th}>{step === "month" ? "Месяц" : "День"}</th>
                 <th className={`${ui.th} text-right`}>Выручка</th>
-                {withProfit && <th className={`${ui.th} text-right`}>Прибыль</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -67,7 +65,6 @@ export function RevenueChart({ points, step, today }: { points: SeriesPoint[]; s
                     {isNow(p) && <span className="text-zinc-400"> · ещё идёт</span>}
                   </td>
                   <td className={`${ui.td} whitespace-nowrap text-right tabular-nums`}>{formatMoney(p.revenue)}</td>
-                  {withProfit && <td className={`${ui.td} whitespace-nowrap text-right tabular-nums text-zinc-600`}>{p.profit === null ? "—" : formatMoney(Math.round(p.profit))}</td>}
                 </tr>
               ))}
             </tbody>
@@ -116,7 +113,6 @@ export function RevenueChart({ points, step, today }: { points: SeriesPoint[]; s
               >
                 <p className="font-semibold text-zinc-900">{fmtPoint(tip.date, step)}</p>
                 <p className="tabular-nums text-zinc-800">Выручка {formatMoney(tip.revenue)}</p>
-                {tip.profit !== null && <p className="tabular-nums text-zinc-600">Прибыль {formatMoney(Math.round(tip.profit))}</p>}
                 {isNow(tip) && <p className="text-xs text-zinc-400">{step === "month" ? "месяц ещё идёт" : "день ещё идёт"}</p>}
               </div>
             )}

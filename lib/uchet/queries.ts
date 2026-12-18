@@ -134,20 +134,15 @@ export type StockRow = {
   qty: number;
   /** Сколько дней лежит самая старая партия (FIFO), по нашему журналу. */
   oldestBatchDays: number | null;
-  /** Снимок Posiflora. */
-  posifloraQty: number | null;
-  posifloraTrainingQty: number | null;
+  /** Когда остаток здесь менялся последний раз: приход, продажа, списание. */
   lastMovementAt: string | null;
-  snapshotAt: string | null;
   /** Только для владельцев, иначе null. */
   avgCost: number | null;
-  posifloraUnitCost: number | null;
 };
 
 const STOCK_SELECT =
   "id, title, group_id, unit_code, fractional, is_tracked, is_active, sale_price, min_qty, fresh_days, avg_cost, photo_url, " +
-  "inv_groups(title, kind, icon), inv_units(short_title), inv_stock(qty, location_id), " +
-  "inv_posiflora_snapshot(qty, unit_cost, last_movement_at, training_qty, taken_at)";
+  "inv_groups(title, kind, icon), inv_units(short_title), inv_stock(qty, location_id, updated_at)";
 
 type StockDbRow = {
   id: string;
@@ -164,21 +159,14 @@ type StockDbRow = {
   photo_url: string | null;
   inv_groups: { title: string; kind: string; icon: string | null } | { title: string; kind: string; icon: string | null }[] | null;
   inv_units: { short_title: string } | { short_title: string }[] | null;
-  inv_stock: { qty: number | string; location_id: string }[] | null;
-  inv_posiflora_snapshot:
-    | { qty: number | string; unit_cost: number | string | null; last_movement_at: string | null; training_qty: number | string; taken_at: string }
-    | { qty: number | string; unit_cost: number | string | null; last_movement_at: string | null; training_qty: number | string; taken_at: string }[]
-    | null;
+  inv_stock: { qty: number | string; location_id: string; updated_at: string }[] | null;
 };
 
 function mapStockRow(row: StockDbRow, freshness: Map<string, number>, withCosts: boolean, locationId: string): StockRow {
   const group = one(row.inv_groups);
   const unit = one(row.inv_units);
-  const snap = one(row.inv_posiflora_snapshot);
   // Только текущее место: тренировочные остатки не должны смешиваться с настоящими.
-  const qty = (row.inv_stock ?? [])
-    .filter((s) => s.location_id === locationId)
-    .reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
+  const stock = (row.inv_stock ?? []).find((s) => s.location_id === locationId);
 
   return {
     id: row.id,
@@ -195,14 +183,10 @@ function mapStockRow(row: StockDbRow, freshness: Map<string, number>, withCosts:
     minQty: num(row.min_qty),
     freshDays: row.fresh_days,
     photoUrl: row.photo_url,
-    qty,
+    qty: Number(stock?.qty) || 0,
     oldestBatchDays: freshness.get(row.id) ?? null,
-    posifloraQty: snap ? num(snap.qty) : null,
-    posifloraTrainingQty: snap ? num(snap.training_qty) : null,
-    lastMovementAt: snap?.last_movement_at ?? null,
-    snapshotAt: snap?.taken_at ?? null,
+    lastMovementAt: stock?.updated_at ?? null,
     avgCost: withCosts ? num(row.avg_cost) : null,
-    posifloraUnitCost: withCosts && snap ? num(snap.unit_cost) : null,
   };
 }
 
@@ -252,13 +236,12 @@ export type ItemEditable = {
   barcode: string | null;
   notes: string | null;
   isActive: boolean;
-  posifloraId: string | null;
 };
 
 export async function getItemEditable(id: string): Promise<ItemEditable | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("inv_items")
-    .select("id, title, group_id, unit_code, fractional, is_tracked, sale_price, min_qty, fresh_days, barcode, notes, is_active, posiflora_id")
+    .select("id, title, group_id, unit_code, fractional, is_tracked, sale_price, min_qty, fresh_days, barcode, notes, is_active")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(`Позиция: ${error.message}`);
@@ -276,7 +259,6 @@ export async function getItemEditable(id: string): Promise<ItemEditable | null> 
     barcode: data.barcode,
     notes: data.notes,
     isActive: data.is_active,
-    posifloraId: data.posiflora_id,
   };
 }
 
@@ -560,7 +542,6 @@ export type PickerItem = {
   unit: string;
   fractional: boolean;
   qty: number;
-  posifloraQty: number | null;
   isActive: boolean;
 };
 
@@ -575,7 +556,6 @@ export async function listPickerItems(): Promise<PickerItem[]> {
       unit: r.unit,
       fractional: r.fractional,
       qty: r.qty,
-      posifloraQty: r.posifloraQty,
       isActive: r.isActive,
     }));
 }

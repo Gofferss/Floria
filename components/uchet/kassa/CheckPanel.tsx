@@ -82,8 +82,7 @@ function Stepper({ value, onMinus, onPlus, label }: { value: number; onMinus: ()
 
 /**
  * Чек. «+ Новый букет» — в самом чеке, на виду: это главное действие
- * флориста (у Posiflora — маленький кружок в углу). Цена букета видна сразу —
- * по составу или своя, касанием по цене.
+ * флориста. Цена букета видна сразу — по составу или своя, касанием по цене.
  */
 export function CheckPanel(p: Props) {
   const { check, index, assembly } = p;

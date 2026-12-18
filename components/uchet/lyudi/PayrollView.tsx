@@ -2,14 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { Payroll } from "@/lib/uchet/payroll";
-import { addFromPosiflora } from "@/lib/uchet/payroll-actions";
 import { describeScheme } from "@/lib/uchet/pay-parts";
 import { POSITION_LABEL } from "@/lib/uchet/positions";
 import { formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
-import { useToast } from "@/components/uchet/Toast";
 import { PeopleTabs } from "./PeopleTabs";
 import { PayPanel } from "./PayPanel";
 
@@ -25,21 +22,9 @@ const shift = (m: string, d: number) => {
  * осталось выдать. Подробности, табель и правки — в панели справа.
  */
 export function PayrollView({ payroll }: { payroll: Payroll }) {
-  const router = useRouter();
-  const toast = useToast();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const open = payroll.employees.find((e) => e.id === openId) ?? null;
   const visible = payroll.employees.filter((e) => e.isActive || e.accrued || e.paidTotal || e.balance);
-
-  async function addPeople(ids: string[]) {
-    setBusy(true);
-    const result = await addFromPosiflora(ids);
-    setBusy(false);
-    if (!result.success) return toast({ tone: "error", text: result.error });
-    toast({ tone: "ok", text: ids.length > 1 ? "Люди добавлены" : "Человек добавлен" });
-    router.refresh();
-  }
 
   return (
     <div className={`${ui.page} max-w-5xl space-y-5`}>
@@ -72,38 +57,9 @@ export function PayrollView({ payroll }: { payroll: Payroll }) {
         </div>
       </section>
 
-      {payroll.posifloraError && (
-        <section className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-900">
-          <p className="font-semibold">Posiflora не ответила — части от продаж и смен до запуска посчитаны без неё.</p>
-          <p className="mt-1">Это не настоящие суммы. Обновите страницу через минуту. Ошибка: {payroll.posifloraError.slice(0, 200)}</p>
-        </section>
-      )}
-
-      {payroll.unlinked.length > 0 && (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:p-6">
-          <p className="font-semibold text-zinc-900">В Posiflora есть сотрудники, которых нет в Учёте</p>
-          <p className="mt-1 text-sm text-zinc-700">
-            Добавьте тех, кому считаете зарплату: до запуска их продажи и смены берутся из Posiflora. PIN для айпада зададите потом в «Людях».
-            Людей без входа в Posiflora (кто получает «Зарплата Таня» из кассы) добавьте в «Людях» кнопкой «+ Человек».
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {payroll.unlinked.map((w) => (
-              <button key={w.id} type="button" disabled={busy} onClick={() => addPeople([w.id])} className={`${ui.chip} ${ui.chipOff}`}>
-                + {w.name}
-              </button>
-            ))}
-            {payroll.unlinked.length > 1 && (
-              <button type="button" disabled={busy} onClick={() => addPeople(payroll.unlinked.map((w) => w.id))} className={`${ui.chip} ${ui.chipOn}`}>
-                Добавить всех
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
       <section className={ui.card}>
         {visible.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-zinc-500">Пока никого. Добавьте людей — из Posiflora выше или в «Людях».</p>
+          <p className="px-5 py-8 text-center text-sm text-zinc-500">Пока никого. Добавьте людей в «Людях».</p>
         ) : (
           <ul className="divide-y divide-zinc-100">
             {visible.map((e) => (
@@ -132,9 +88,8 @@ export function PayrollView({ payroll }: { payroll: Payroll }) {
       </section>
 
       <p className="text-sm leading-relaxed text-zinc-500">
-        До запуска учёта личные продажи, продажи точки и рабочие дни берутся из Posiflora (только чтение): рабочий день — тот, когда человек открыл
-        или закрыл смену. Второго флориста в загруженный день Posiflora не знает — отметьте его в табеле. После запуска дни ставятся по входу с
-        PIN. «Осталось выдать» копится: долг с прошлых месяцев плюс этот.
+        Продажи и собранные букеты берутся из кассы, рабочие дни ставятся по входу с PIN — в табеле их можно поправить. «Осталось выдать» копится:
+        долг с прошлых месяцев плюс этот.
       </p>
 
       {open && <PayPanel e={open} payroll={payroll} onClose={() => setOpenId(null)} />}

@@ -1,17 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { prepareImageForUpload } from "@/lib/prepare-image";
 import { useRouter } from "next/navigation";
 import {
   createProduct,
   updateProduct,
   uploadProductImage,
-  searchInventoryItemsAction,
   type AdminCategory,
   type AdminProductDetail,
-  type AvailabilitySource,
-  type RecipeItemInput,
 } from "@/lib/actions/catalog";
 import { slugify } from "@/lib/blog";
 import type { AvailabilityMode, PricingMode, ProductSize } from "@/lib/products";
@@ -21,7 +18,7 @@ import { CloseIcon } from "@/components/ui/Icons";
 import { ProductSeasonField } from "@/components/admin/catalog/ProductSeasonField";
 import { catalogReturn } from "@/components/admin/catalog/CatalogPlace";
 import { normalizeSeasonMonths } from "@/lib/season";
-import { isValidProductSlug } from "@/lib/posiflora/slug";
+import { isValidProductSlug } from "@/lib/product-slug";
 
 type ErrorKey = "name" | "slug" | "categoryId" | "price";
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -33,9 +30,6 @@ const REQUIRED_FIELDS: { key: ErrorKey; id: string }[] = [
   { key: "categoryId", id: "productCategory" },
   { key: "price", id: "productPrice" },
 ];
-
-/** Строка состава в форме: количество держим строкой — см. updateRecipeQuantity. */
-type RecipeRow = Omit<RecipeItemInput, "quantity"> & { quantity: string; key: string };
 
 function randomSizeId(): string {
   return Math.random().toString(36).slice(2, 8);
@@ -68,15 +62,6 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   const [availabilityMode, setAvailabilityMode] = useState<AvailabilityMode>(
     product?.availabilityMode ?? "in_stock"
   );
-  const [availabilitySource, setAvailabilitySource] = useState<AvailabilitySource>(
-    product?.availabilitySource ?? "manual"
-  );
-  const [recipeItems, setRecipeItems] = useState<RecipeRow[]>(
-    (product?.recipeItems ?? []).map((r) => ({ ...r, quantity: String(r.quantity), key: randomSizeId() }))
-  );
-  const [recipeSearch, setRecipeSearch] = useState("");
-  const [recipeSearchResults, setRecipeSearchResults] = useState<{ id: string; title: string }[]>([]);
-  const [recipeSearchLoading, setRecipeSearchLoading] = useState(false);
   const [isActive, setIsActive] = useState(product?.isActive ?? true);
   const [seasonMonths, setSeasonMonths] = useState<number[]>(product?.seasonMonths ?? []);
 
@@ -141,61 +126,6 @@ export function ProductForm({ categories, product }: ProductFormProps) {
 
   function removeImage(index: number) {
     setImages((prev) => prev.filter((_, i) => i !== index));
-  }
-
-
-  // Живой поиск позиций склада Posiflora по мере ввода — debounce, чтобы
-  // не дёргать API на каждое нажатие клавиши.
-  useEffect(() => {
-    const query = recipeSearch.trim();
-    if (query.length < 2) {
-      setRecipeSearchResults([]);
-      return;
-    }
-
-    let cancelled = false;
-    setRecipeSearchLoading(true);
-    const timeoutId = window.setTimeout(async () => {
-      const results = await searchInventoryItemsAction(query);
-      if (!cancelled) {
-        setRecipeSearchResults(results);
-        setRecipeSearchLoading(false);
-      }
-    }, 400);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
-  }, [recipeSearch]);
-
-  function addRecipeItem(item: { id: string; title: string }) {
-    if (recipeItems.some((r) => r.posifloraInventoryItemId === item.id)) return;
-    setRecipeItems((prev) => [
-      ...prev,
-      { posifloraInventoryItemId: item.id, itemName: item.title, quantity: "1", key: randomSizeId() },
-    ]);
-    setRecipeSearch("");
-    setRecipeSearchResults([]);
-  }
-
-  /**
-   * Количество хранится СТРОКОЙ, а не числом.
-   *
-   * Раньше значение сразу прогонялось через Number(), а Number("") — это 0,
-   * причём конечный. Поэтому стоило стереть содержимое поля, как в него тут
-   * же возвращался ноль: удалить его было невозможно, и чтобы ввести «12»,
-   * приходилось воевать с полем, получая «012». Пустая строка теперь живёт
-   * в состоянии как есть, а в число превращается только при отправке — тот
-   * же приём уже использован для цены.
-   */
-  function updateRecipeQuantity(key: string, value: string) {
-    if (value !== "" && !/^\d{1,4}$/.test(value)) return;
-    setRecipeItems((prev) => prev.map((r) => (r.key === key ? { ...r, quantity: value } : r)));
-  }
-
-  function removeRecipeItem(key: string) {
-    setRecipeItems((prev) => prev.filter((r) => r.key !== key));
   }
 
   function updateComposition(index: number, value: string) {
@@ -269,15 +199,6 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       oldPrice: oldPrice ? Number(oldPrice) : null,
       stockQuantity: Number(stockQuantity) || 0,
       availabilityMode,
-      availabilitySource,
-      recipeItems: recipeItems.map(({ posifloraInventoryItemId, itemName, quantity }) => ({
-        posifloraInventoryItemId,
-        itemName,
-        // Поле оставили пустым — ингредиент всё равно в составе, значит хотя
-        // бы одна штука. Ноль тут означал бы «не нужен», а для этого есть
-        // кнопка «убрать из состава».
-        quantity: Math.max(Number(quantity) || 0, 1),
-      })),
       isActive,
       seasonMonths: normalizeSeasonMonths(seasonMonths),
       images,
@@ -394,147 +315,36 @@ export function ProductForm({ categories, product }: ProductFormProps) {
           свадебная флористика, которая собирается только после оформления заказа.
         </p>
 
-        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-lavender-50/60 px-4 py-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={availabilitySource === "recipe"}
-            onClick={() => setAvailabilitySource((v) => (v === "recipe" ? "manual" : "recipe"))}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-              availabilitySource === "recipe" ? "bg-gold-500" : "bg-lavender-200"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition ${
-                availabilitySource === "recipe" ? "left-[22px]" : "left-0.5"
+        <div className="mt-4 flex flex-wrap gap-3">
+          {(["in_stock", "made_to_order"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setAvailabilityMode(mode)}
+              className={`rounded-full border px-4 py-2 font-display text-sm font-medium transition ${
+                availabilityMode === mode
+                  ? "border-gold-500 bg-gold-500 text-white"
+                  : "border-lavender-200 bg-white text-ink/70 hover:border-gold-300"
               }`}
-            />
-          </button>
-          <div>
-            <span className="block font-display text-sm font-semibold text-ink">
-              Определять автоматически по составу
-            </span>
-            <span className="block font-body text-xs text-ink/50">
-              Сверяем состав с остатками на складе Posiflora — если ингредиента не хватает, статус меняется сам.
-              Можно в любой момент вернуть на ручное управление.
-            </span>
-          </div>
+            >
+              {mode === "in_stock" ? "В наличии" : "Под заказ"}
+            </button>
+          ))}
         </div>
 
-        {availabilitySource === "manual" ? (
-          <>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {(["in_stock", "made_to_order"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setAvailabilityMode(mode)}
-                  className={`rounded-full border px-4 py-2 font-display text-sm font-medium transition ${
-                    availabilityMode === mode
-                      ? "border-gold-500 bg-gold-500 text-white"
-                      : "border-lavender-200 bg-white text-ink/70 hover:border-gold-300"
-                  }`}
-                >
-                  {mode === "in_stock" ? "В наличии" : "Под заказ"}
-                </button>
-              ))}
-            </div>
-
-            {availabilityMode === "in_stock" && (
-              <div className="mt-5 max-w-[200px]">
-                <FormField label="Остаток на складе, шт." htmlFor="productStock">
-                  <input
-                    id="productStock"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={stockQuantity}
-                    onChange={(e) => setStockQuantity(e.target.value)}
-                    className={inputClass()}
-                  />
-                </FormField>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="mt-5">
-            <p className="font-display text-sm font-medium text-ink">Состав для проверки остатков</p>
-            <p className="mt-1 font-body text-xs text-ink/50">
-              Ищите настоящие позиции склада Posiflora — рецепт ссылается на них, чтобы остатки сверялись с реальными
-              данными.
-            </p>
-
-            <div className="relative mt-3">
+        {availabilityMode === "in_stock" && (
+          <div className="mt-5 max-w-[200px]">
+            <FormField label="Остаток на складе, шт." htmlFor="productStock">
               <input
-                type="text"
-                value={recipeSearch}
-                onChange={(e) => setRecipeSearch(e.target.value)}
-                placeholder="Начните вводить название цветка на складе…"
+                id="productStock"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={stockQuantity}
+                onChange={(e) => setStockQuantity(e.target.value)}
                 className={inputClass()}
               />
-              {recipeSearch.trim().length >= 2 && (
-                <div className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-lavender-100 bg-white shadow-lg">
-                  {recipeSearchLoading ? (
-                    <p className="px-4 py-3 font-body text-xs text-ink/50">Ищем…</p>
-                  ) : recipeSearchResults.length === 0 ? (
-                    <p className="px-4 py-3 font-body text-xs text-ink/50">Ничего не нашли на складе</p>
-                  ) : (
-                    recipeSearchResults.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => addRecipeItem(item)}
-                        className="block w-full px-4 py-2.5 text-left font-body text-sm text-ink transition hover:bg-lavender-50"
-                      >
-                        {item.title}
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4 flex flex-col gap-2.5">
-              {recipeItems.length === 0 && (
-                <p className="font-body text-sm text-ink/50">Пока ничего не добавлено</p>
-              )}
-              {recipeItems.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center gap-3 rounded-xl border border-lavender-100 px-4 py-2.5"
-                >
-                  <span className="min-w-0 flex-1 font-body text-sm text-ink">{item.itemName}</span>
-                  <input
-                    // type="text", а не "number": у числового поля браузер
-                    // сам решает, что считать допустимым, и на промежуточных
-                    // состояниях отдаёт пустую строку — с ним поле ведёт себя
-                    // непредсказуемо. inputMode="numeric" всё равно открывает
-                    // цифровую клавиатуру на телефоне, а что можно вводить,
-                    // решает updateRecipeQuantity, и только он.
-                    type="text"
-                    inputMode="numeric"
-                    value={item.quantity}
-                    onChange={(e) => updateRecipeQuantity(item.key, e.target.value)}
-                    // Ширина стилем, а не классом: inputClass() начинается с
-                    // w-full, и какой из двух классов победит, зависит от
-                    // порядка правил в собранном CSS. Из-за этого поле
-                    // растягивалось на всю строку, а название ингредиента
-                    // сжималось в три строки.
-                    style={{ width: 88 }}
-                    className={`${inputClass()} shrink-0 text-center`}
-                  />
-                  <span className="shrink-0 font-body text-xs text-ink/40">шт</span>
-                  <button
-                    type="button"
-                    onClick={() => removeRecipeItem(item.key)}
-                    aria-label="Убрать из состава"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/40 transition hover:bg-lavender-100 hover:text-red-600"
-                  >
-                    <CloseIcon className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
+            </FormField>
           </div>
         )}
       </div>

@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient, getStaffUser } from "@/lib/auth/server";
-import { syncCustomerWithPosiflora, refreshCustomerBonusBalance, BONUS_SYNC_STALE_MS } from "@/lib/customer-sync";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { BonusCard } from "@/components/account/BonusCard";
@@ -25,73 +24,6 @@ function getInitials(name: string | null): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const initials = parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "");
   return initials.join("") || "F";
-}
-
-type AccountCustomer = {
-  id: string;
-  phone: string | null;
-  full_name: string | null;
-  posiflora_client_id: string | null;
-  bonus_balance: number | string | null;
-  bonus_balance_synced_at: string | null;
-};
-
-/**
- * Разрешает актуальный баланс бонусов с самовосстановлением связи:
- *   - есть posiflora_client_id → обычный путь, просто спросить баланс;
- *   - есть phone, но нет posiflora_client_id → карточка клиента могла
- *     получить номер ДО того, как заработала реальная интеграция
- *     (именно этот случай и обнаружился) — ищем/создаём клиента в CRM
- *     через ту же syncCustomerWithPosiflora, что использует вебхук, и
- *     чиним связь на лету, не дожидаясь следующего сообщения боту;
- *   - нет ни того, ни другого → синхронизировать банально нечем.
- * Сбой на любом из путей — 0, без падения страницы.
- */
-async function resolveAccountBonusBalance(customer: AccountCustomer | null): Promise<number> {
-  if (!customer) return 0;
-
-  if (customer.posiflora_client_id) {
-    // Кэш баланса живёт в customers.bonus_balance и обновляется не чаще
-    // BONUS_SYNC_STALE_MS. Раньше страница его игнорировала и ходила в
-    // Posiflora на КАЖДОЙ загрузке — это примерно секунда ожидания перед
-    // отрисовкой кабинета, ради числа, которое меняется только после
-    // покупки. Свежий кэш отдаём сразу, в CRM идём только когда он устарел.
-    const syncedAt = customer.bonus_balance_synced_at
-      ? new Date(customer.bonus_balance_synced_at).getTime()
-      : 0;
-
-    if (syncedAt && Date.now() - syncedAt < BONUS_SYNC_STALE_MS) {
-      const cached =
-        typeof customer.bonus_balance === "string"
-          ? Number.parseFloat(customer.bonus_balance)
-          : customer.bonus_balance;
-      if (Number.isFinite(cached)) return cached as number;
-    }
-
-    // refreshCustomerBonusBalance не бросает исключений и сам обновляет кэш;
-    // null означает, что Posiflora недоступна — показываем последнее известное
-    // значение, а не ноль (ноль выглядел бы как «бонусы сгорели»).
-    const fresh = await refreshCustomerBonusBalance(customer.id, customer.posiflora_client_id);
-    if (fresh !== null) return fresh;
-
-    const stale =
-      typeof customer.bonus_balance === "string"
-        ? Number.parseFloat(customer.bonus_balance)
-        : customer.bonus_balance;
-    return Number.isFinite(stale) ? (stale as number) : 0;
-  }
-
-  if (customer.phone) {
-    try {
-      const synced = await syncCustomerWithPosiflora(customer.id, customer.phone, customer.full_name);
-      return synced.bonusBalance;
-    } catch (error) {
-      console.error("Не удалось восстановить связь с Posiflora по номеру телефона:", error);
-      return 0;
-    }
-  }
-
-  return 0;
 }
 
 /** Есть ли уже привязанный (не заблокированный) чат бота на этот номер — см. sms-hook, куда это и нужно в первую очередь. */
@@ -120,15 +52,11 @@ export default async function AccountPage() {
 
   const { data: customer } = await supabase
     .from("customers")
-    .select("id, full_name, phone, posiflora_client_id, created_at, bonus_balance, bonus_balance_synced_at")
+    .select("id, full_name, phone, created_at, bonus_balance")
     .eq("auth_user_id", user.id)
     .maybeSingle();
 
-  // Заказы и баланс бонусов не зависят друг от друга — запускаем
-  // параллельно, а не один за другим: живой запрос в Posiflora (и
-  // возможное самовосстановление связи) и так добавляет странице
-  // сетевую задержку, которой раньше не было.
-  const [ordersResult, bonusBalance, staff, phoneLinkedToBot] = await Promise.all([
+  const [ordersResult, staff, phoneLinkedToBot] = await Promise.all([
     customer
       ? supabase
           .from("orders")
@@ -138,12 +66,12 @@ export default async function AccountPage() {
           .limit(10)
       : Promise.resolve({ data: null }),
 
-    resolveAccountBonusBalance(customer),
     getStaffUser(),
     isPhoneLinkedToBot(customer?.phone ?? null),
   ]);
 
   const orders = (ordersResult.data ?? []) as AccountOrder[];
+  const bonusBalance = Number(customer?.bonus_balance) || 0;
 
   const fullName = customer?.full_name ?? "";
   const phone = customer?.phone ?? null;

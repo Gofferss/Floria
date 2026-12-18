@@ -21,7 +21,7 @@ export default async function RecipesPage() {
 
   const [recipes, assortment, products, costs] = await Promise.all([
     listRecipes(true),
-    listKassaAssortment(location.id, location.isTraining),
+    listKassaAssortment(location.id),
     siteAdmin ? listSiteProductsForRecipes() : Promise.resolve([]),
     // Себестоимость — только владельцам: остальным сервер её просто не отдаёт.
     owner
@@ -37,7 +37,6 @@ export default async function RecipesPage() {
       costs={Object.fromEntries(costs.map((c) => [c.id as string, Number(c.avg_cost)]))}
       canSite={siteAdmin}
       isOwner={owner}
-      isTraining={location.isTraining}
     />
   );
 }

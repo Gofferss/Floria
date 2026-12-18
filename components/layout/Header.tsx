@@ -9,11 +9,7 @@ function toNumber(value: number | string | null | undefined): number {
 
 /**
  * Серверная обёртка над HeaderView: раньше бонусы в шапке были захардкожены
- * ("Бонусы: 480" всегда). Читаем customers.bonus_balance — уже
- * поддерживаемый в проекте кэш баланса из Posiflora (см.
- * lib/customer-sync.ts, bonus_balance_synced_at) — а не дёргаем Posiflora
- * напрямую на каждый рендер шапки (она есть на каждой странице сайта).
- * Актуальность кэша — задача checkout/аккаунта/вебхуков, не шапки.
+ * ("Бонусы: 480" всегда). Теперь — баланс из карточки клиента.
  */
 export async function Header() {
   const supabase = await createSupabaseServerClient();

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PosSettings } from "@/lib/uchet/pos-queries";
 import type { CashReasonKind, CashReasonRow, PaymentMethodRow } from "@/lib/uchet/settings-queries";
-import { enableBonuses, saveBonusRules, saveCashReason, savePaymentMethod, savePosRules } from "@/lib/uchet/settings-actions";
+import { saveBonusRules, saveCashReason, savePaymentMethod, savePosRules } from "@/lib/uchet/settings-actions";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
 
@@ -76,13 +76,6 @@ export function SettingsView({ settings, methods, reasons }: { settings: PosSett
             </Link>
             .
           </li>
-          <li>
-            Когда считать выручку по Учёту, а не по Posiflora, — внизу{" "}
-            <Link href="/uchet/svodka" className="font-semibold text-lavender-700 underline underline-offset-2">
-              Сводки
-            </Link>
-            .
-          </li>
         </ul>
       </section>
     </div>
@@ -112,7 +105,7 @@ function Rules({ settings }: { settings: PosSettings }) {
           <div>
             <p className="text-[15px] text-zinc-900">Продавать букет без состава («букет по цене»)</p>
             <p className="mt-1 text-sm text-zinc-500">
-              Так сейчас продают «БУКЕТ 2000» в Posiflora. Если выключить, плитка «Букет по цене» из кассы пропадёт, и каждый букет придётся собирать
+              Букет за круглую сумму, когда состав не вписывают. Если выключить, плитка «Букет по цене» из кассы пропадёт, и каждый букет придётся собирать
               из позиций — зато склад будет списываться точно.
             </p>
           </div>
@@ -130,16 +123,11 @@ function Rules({ settings }: { settings: PosSettings }) {
 
 const sinceFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Simferopol" });
 
-/**
- * Бонусы: правила и переход с Posiflora на Учёт. Переход — один раз и
- * только при запуске учёта: пока продажи бьются в Posiflora, бонусы
- * должна вести она, иначе баланс будет жить в двух местах.
- */
+/** Бонусы: сколько начислять и какую долю чека можно ими оплатить — одно правило на кассу и сайт. */
 function Bonuses({ settings }: { settings: PosSettings }) {
   const [run, busy] = useRun();
   const [percent, setPercent] = useState(String(settings.bonusPercent));
   const [max, setMax] = useState(String(settings.bonusMaxPercent));
-  const [confirming, setConfirming] = useState(false);
   const num = (v: string) => Number(v.replace(",", "."));
   const dirty = num(percent) !== settings.bonusPercent || num(max) !== settings.bonusMaxPercent;
 
@@ -147,9 +135,9 @@ function Bonuses({ settings }: { settings: PosSettings }) {
     <section className={ui.cardPad}>
       <h2 className={ui.h2}>Бонусы</h2>
       <p className="mt-1 text-sm text-zinc-600">
-        {settings.bonusesEnabled && settings.bonusesSince
-          ? `Бонусы ведёт Учёт с ${sinceFmt.format(new Date(settings.bonusesSince))}: касса начисляет и списывает, сайт показывает этот же баланс.`
-          : "Сейчас бонусы ведёт Posiflora: касса Учёта их не начисляет и не списывает, сайт показывает баланс Posiflora."}
+        {settings.bonusesSince
+          ? `Одни на магазин и сайт, ведём их с ${sinceFmt.format(new Date(settings.bonusesSince))}: касса и оплаченный заказ сайта начисляют и списывают с одного баланса.`
+          : "Одни на магазин и сайт: касса и оплаченный заказ сайта начисляют и списывают с одного баланса."}
       </p>
 
       <div className="mt-4 space-y-3">
@@ -174,32 +162,6 @@ function Bonuses({ settings }: { settings: PosSettings }) {
           </button>
         )}
       </div>
-
-      {!settings.bonusesEnabled && (
-        <div className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
-          <p className="font-semibold">Перейти на бонусы Учёта — при запуске, один раз</p>
-          <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-            <li>В «Клиентах» перенесите из Posiflora тех, кого здесь нет.</li>
-            <li>Нажмите кнопку ниже: балансы освежатся из Posiflora и перенесутся сюда.</li>
-            <li>С этой минуты не начисляйте и не списывайте бонусы в Posiflora — только здесь.</li>
-          </ol>
-          {confirming ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => run(() => enableBonuses(), "Бонусы ведёт Учёт").then((ok) => ok && setConfirming(false))} className={ui.btnPrimary}>
-                {busy ? "Переносим…" : "Да, перейти"}
-              </button>
-              <button type="button" disabled={busy} onClick={() => setConfirming(false)} className={ui.btnCancel}>
-                Отмена
-              </button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)} className={`${ui.btnSecondary} mt-3`}>
-              Перейти на бонусы Учёта
-            </button>
-          )}
-          <p className="mt-2 text-xs text-amber-900/80">Обратно — только через разработчика: иначе баланс снова разойдётся.</p>
-        </div>
-      )}
     </section>
   );
 }

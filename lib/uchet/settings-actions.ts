@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireStaffAction } from "@/lib/auth/server";
 import { isOwnerRole } from "@/lib/auth/roles";
-import { getPosifloraClientBalance } from "@/lib/posiflora";
+import { CARRY_OVER_METHOD } from "@/lib/uchet/carry-over";
 
 // ================================================================
 // «Настройки»: правила кассы и её справочники. Только владельцы.
@@ -59,38 +59,6 @@ export async function saveBonusRules(percent: number, maxPercent: number): Promi
   return { success: true };
 }
 
-/**
- * Переход на бонусы Учёта — один раз. Сначала освежаем балансы клиентов,
- * связанных с Posiflora (из неё только читаем): иначе перенеслись бы
- * устаревшие цифры. Не ответила Posiflora хоть по одному — переход
- * отменяется целиком, а не делается наполовину.
- */
-export async function enableBonuses(): Promise<Result> {
-  const staff = await owner();
-  const admin = getSupabaseAdmin();
-  const { data: settings, error } = await admin.from("pos_settings").select("bonuses_enabled").eq("id", true).maybeSingle();
-  if (error) return fail(error.message);
-  if (settings?.bonuses_enabled) return fail("Бонусы уже ведёт Учёт");
-
-  const { data: linked, error: listError } = await admin.from("customers").select("id, full_name, posiflora_client_id").not("posiflora_client_id", "is", null);
-  if (listError) return fail(listError.message);
-  for (const c of linked ?? []) {
-    try {
-      const { bonusBalance } = await getPosifloraClientBalance(c.posiflora_client_id as string);
-      const { error: upd } = await admin.from("customers").update({ bonus_balance: bonusBalance, bonus_balance_synced_at: new Date().toISOString() }).eq("id", c.id);
-      if (upd) return fail(`Не записался баланс клиента «${c.full_name ?? c.id}»: ${upd.message}. Переход отменён.`);
-    } catch {
-      return fail(`Posiflora не ответила по клиенту «${c.full_name ?? c.id}» — переход отменён, попробуйте позже.`);
-    }
-  }
-
-  const { error: rpcError } = await admin.rpc("bonus_enable", { p_staff: staff.id });
-  if (rpcError) return fail(`Не получилось: ${rpcError.message}`);
-  refresh();
-  revalidatePath("/account");
-  return { success: true };
-}
-
 export async function savePaymentMethod(input: { code: string | null; title: string; isCash: boolean; isActive: boolean }): Promise<Result> {
   await owner();
   const title = input.title.trim().slice(0, 30);
@@ -111,7 +79,7 @@ export async function savePaymentMethod(input: { code: string | null; title: str
   }
 
   const current = list.find((m) => m.code === input.code);
-  if (!current || current.code === "posiflora") return fail("Способ не найден");
+  if (!current || current.code === CARRY_OVER_METHOD) return fail("Способ не найден");
   if (!input.isActive && current.code === "cash") return fail("«Наличные» не выключаются: на них стоит пересчёт кассы смены");
   if (!input.isActive && current.is_active && list.filter((m) => m.is_active).length <= 1) return fail("Хотя бы один способ оплаты должен остаться");
   if (input.isCash !== current.is_cash) {

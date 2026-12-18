@@ -1,5 +1,4 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { MINUTE, jsonRows, posifloraCached } from "@/lib/posiflora/cached";
 import { realLocationIds } from "@/lib/uchet/summary";
 
 // ================================================================
@@ -22,7 +21,6 @@ export type CustomerRow = {
   notes: string | null;
   bonusBalance: number;
   hasAccount: boolean;
-  inPosiflora: boolean;
   createdAt: string;
   purchases: number;
   spent: number;
@@ -45,11 +43,10 @@ type Base = {
   notes: string | null;
   bonus_balance: number | string | null;
   auth_user_id: string | null;
-  posiflora_client_id: string | null;
   created_at: string;
 };
 
-const SELECT = "id, full_name, phone, email, birthday, notes, bonus_balance, auth_user_id, posiflora_client_id, created_at";
+const SELECT = "id, full_name, phone, email, birthday, notes, bonus_balance, auth_user_id, created_at";
 
 async function purchasesOf(ids: string[]): Promise<Map<string, Purchase[]>> {
   const out = new Map<string, Purchase[]>();
@@ -93,7 +90,6 @@ function toRow(c: Base, purchases: Purchase[]): CustomerRow {
     notes: c.notes,
     bonusBalance: num(c.bonus_balance),
     hasAccount: !!c.auth_user_id,
-    inPosiflora: !!c.posiflora_client_id,
     createdAt: c.created_at,
     purchases: paid.length,
     spent: paid.reduce((s, p) => s + p.amount, 0),
@@ -124,7 +120,7 @@ export async function getCustomerHistory(id: string): Promise<Purchase[]> {
 
 export type BonusMoveRow = { at: string; delta: number; kind: string; comment: string | null };
 
-/** Движения бонусов клиента (после перехода на бонусы Учёта), свежие сверху. */
+/** Движения бонусов клиента, свежие сверху. */
 export async function getBonusHistory(id: string): Promise<BonusMoveRow[]> {
   const { data, error } = await getSupabaseAdmin()
     .from("customer_bonus_moves")
@@ -134,31 +130,4 @@ export async function getBonusHistory(id: string): Promise<BonusMoveRow[]> {
     .limit(200);
   if (error) throw new Error(`Бонусы клиента: ${error.message}`);
   return (data ?? []).map((m) => ({ at: m.created_at, delta: num(m.delta), kind: m.kind, comment: m.comment }));
-}
-
-export type PosifloraCustomer = { id: string; name: string; phone: string | null; points: number; ordersQty: number };
-
-/**
- * Клиенты Posiflora, которых нет в нашей базе (ни по связи, ни по
- * телефону). Их там мало — студия почти не привязывает покупки к людям.
- */
-export async function listPosifloraOnlyCustomers(): Promise<PosifloraCustomer[]> {
-  const res = await posifloraCached("/customers?page[size]=100", 10 * MINUTE);
-  const all = jsonRows(res).map((c) => {
-    const local = String(c.attributes?.phone ?? "").replace(/\D/g, "");
-    const code = String(c.attributes?.countryCode ?? "7");
-    return {
-      id: c.id,
-      name: String(c.attributes?.title ?? "").trim() || "Без имени",
-      phone: local.length === 10 ? `+${code}${local}` : null,
-      points: num(c.attributes?.currentPoints),
-      ordersQty: num(c.attributes?.ordersQty),
-    };
-  });
-  if (!all.length) return [];
-  const { data, error } = await getSupabaseAdmin().from("customers").select("phone, posiflora_client_id");
-  if (error) throw new Error(`Клиенты: ${error.message}`);
-  const linked = new Set((data ?? []).map((c) => c.posiflora_client_id).filter(Boolean));
-  const phones = new Set((data ?? []).map((c) => c.phone));
-  return all.filter((c) => !linked.has(c.id) && !(c.phone && phones.has(c.phone)));
 }

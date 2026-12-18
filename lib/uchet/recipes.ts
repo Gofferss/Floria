@@ -33,8 +33,6 @@ export type Recipe = KassaRecipe & {
   sort: number;
   productId: string | null;
   product: RecipeProduct | null;
-  posifloraSpecId: string | null;
-  posifloraPrice: number | null;
   updatedAt: string;
 };
 
@@ -48,8 +46,6 @@ type Row = {
   is_active: boolean;
   sort: number;
   product_id: string | null;
-  posiflora_spec_id: string | null;
-  posiflora_price: number | string | null;
   updated_at: string;
   pos_recipe_items: { item_id: string; qty: number | string; sort: number }[] | null;
   products:
@@ -59,7 +55,7 @@ type Row = {
 };
 
 const SELECT =
-  "id, title, nickname, photo_url, price_mode, fixed_price, is_active, sort, product_id, posiflora_spec_id, posiflora_price, updated_at, " +
+  "id, title, nickname, photo_url, price_mode, fixed_price, is_active, sort, product_id, updated_at, " +
   "pos_recipe_items(item_id, qty, sort), products(id, name, nickname, slug, price, images, is_active)";
 
 function toRecipe(r: Row): Recipe {
@@ -76,8 +72,6 @@ function toRecipe(r: Row): Recipe {
     sort: r.sort,
     productId: r.product_id,
     product: p ? { id: p.id, name: p.name, nickname: p.nickname, slug: p.slug, price: num(p.price), image: p.images?.[0] ?? null, isActive: p.is_active } : null,
-    posifloraSpecId: r.posiflora_spec_id,
-    posifloraPrice: r.posiflora_price === null ? null : num(r.posiflora_price),
     updatedAt: r.updated_at,
   };
 }

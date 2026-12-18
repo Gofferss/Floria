@@ -46,8 +46,7 @@ export function toE164RussianPhone(value: string): string | null {
  * с customers.phone: раньше номер писался в базу «как пришёл» (Supabase Auth
  * отдаёт "79781234567", форма заказа — "+7 (978) 123-45-67"), поиск шёл
  * точным совпадением строки, и на одного человека заводилось несколько
- * карточек. Отсюда же брался конфликт по customers_posiflora_client_id_key,
- * вешавший личный кабинет.
+ * карточек.
  */
 export function requireE164RussianPhone(value: string): string {
   const normalized = toE164RussianPhone(value);

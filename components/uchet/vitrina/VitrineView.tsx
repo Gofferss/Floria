@@ -39,7 +39,7 @@ export function AgeBadge({ days }: { days: number }) {
 
 /**
  * Витрина. По умолчанию — сначала те, что стоят дольше: продать нужно их,
- * пока не завяли. У Posiflora витрина сортируется по новизне — наоборот.
+ * пока не завяли.
  * Всё, что делается с букетом, — из карточки, без отдельной страницы.
  */
 export function VitrineView({ bouquets, withCosts }: { bouquets: VitrineBouquet[]; withCosts: boolean }) {

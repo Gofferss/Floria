@@ -15,8 +15,7 @@ import { CONTACTS } from "@/lib/contacts";
 import { saveOrderFeedback } from "@/lib/telegram/order-notify";
 import { toE164RussianPhone } from "@/lib/phone-mask";
 import { sendPhoneOtp, verifyPhoneOtp } from "@/lib/auth/otp";
-import { findPosifloraClientByPhone } from "@/lib/posiflora";
-import { bonusesInUchet, uchetBonusBalanceByPhone } from "@/lib/bonuses";
+import { bonusBalanceByPhone } from "@/lib/bonuses";
 import {
   ensureBotUser,
   addReminder,
@@ -362,7 +361,7 @@ async function finalizeReminder(chatId: number, session: BotSession, remindDaysB
 
 /**
  * Первый шаг проверки баланса — только принимает номер и отправляет код
- * подтверждения, саму Posiflora ещё не спрашиваем. Всегда в ответ на
+ * подтверждения, баланс ещё не показываем. Всегда в ответ на
  * текст пользователя — mode всегда "fresh".
  */
 async function handleBonusPhoneSubmitted(chatId: number, rawText: string, oldMessageId: number | null): Promise<void> {
@@ -393,25 +392,16 @@ async function handleBonusPhoneSubmitted(chatId: number, rawText: string, oldMes
 
 /**
  * Второй шаг — код из СМС подтверждён, теперь можно спрашивать баланс.
- * До запуска Учёта спрашивает Posiflora напрямую (не наш кэш customers):
- * бонусная карта могла завестись и в шоуруме, без единого захода на
- * сайт. После запуска бонусы ведёт Учёт — тогда баланс из его карточки.
- * Ошибка источника не должна выглядеть как "такого номера нет" —
+ * Баланс — из карточки клиента, одной на сайт и магазин.
+ * Ошибка базы не должна выглядеть как "такого номера нет" —
  * это разные ответы пользователю.
  */
 async function revealBonusBalance(chatId: number, phone: string, oldMessageId: number | null): Promise<void> {
   const displayPhone = formatPhoneForDisplay(phone);
 
-  let client: { bonusBalance: number } | null;
+  let balance: number | null;
   try {
-    // После запуска Учёта бонусы ведёт он, и Posiflora их больше не знает —
-    // бот показывал бы устаревший баланс. До запуска — по-прежнему Posiflora.
-    if (await bonusesInUchet()) {
-      const balance = await uchetBonusBalanceByPhone(phone);
-      client = balance === null ? null : { bonusBalance: balance };
-    } else {
-      client = await findPosifloraClientByPhone(phone);
-    }
+    balance = await bonusBalanceByPhone(phone);
   } catch (error) {
     console.error("[revealBonusBalance]", error);
     const newId = await render(chatId, { kind: "fresh", oldMessageId }, BONUS_ERROR_TEXT, MAIN_MENU);
@@ -419,7 +409,7 @@ async function revealBonusBalance(chatId: number, phone: string, oldMessageId: n
     return;
   }
 
-  if (!client) {
+  if (balance === null) {
     const newId = await render(
       chatId,
       { kind: "fresh", oldMessageId },
@@ -439,7 +429,7 @@ async function revealBonusBalance(chatId: number, phone: string, oldMessageId: n
   const newId = await render(
     chatId,
     { kind: "fresh", oldMessageId },
-    `🎁 Баланс бонусов по номеру ${displayPhone}: <b>${client.bonusBalance} ₽</b>\n\n` +
+    `🎁 Баланс бонусов по номеру ${displayPhone}: <b>${balance} ₽</b>\n\n` +
       "Можно списать их при оформлении букета на сайте — просто укажите этот же номер при заказе.",
     {
       inline_keyboard: [

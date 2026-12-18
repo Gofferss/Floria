@@ -93,7 +93,7 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 |---|---|
 | 001–023 | сайт: каталог, заказы, клиенты, блог, сторис, бот, оплата |
 | 024–027 | склад `inv_*` |
-| 028–034, 039, 046 | касса, смены, заказы магазина, зарплата, бонусы, рецепты |
+| 028–034, 039, 046–047 | касса, смены, заказы магазина, зарплата, бонусы, рецепты |
 | 035, 043 | защита доступа |
 | 036–038, 040–041, 044–045 | видео, сезонность, названия букетов, карточки в Telegram |
 
@@ -103,7 +103,7 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 
 ## Задачи по расписанию
 
-Расписание хранится в Coolify, не в коде. Первые четыре строки сверены с
+Расписание хранится в Coolify, не в коде. Первые три строки сверены с
 сервером 18.12.2026, копия базы — по записям о настройке.
 
 | Что | Адрес | Когда |
@@ -111,7 +111,6 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 | Досылка уведомлений студии | `/api/notifications/retry` | каждые 10 минут |
 | Сверка оплат с ВТБ | `/api/payments/reconcile` | каждые 5 минут |
 | Напоминания и просьбы об отзыве | `/api/telegram/send-due-reminders` | раз в сутки |
-| Синхронизация с Posiflora | `/api/posiflora/sync-catalog` | **выключена 18.12.2026** |
 | Копия базы | `pg_dump` в контейнере базы | раз в сутки, хранится 7 дней |
 
 О поломке задача сама пишет студии в Telegram (`lib/health-report.ts`).
@@ -125,7 +124,7 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 | ВТБ | онлайн-оплата, пока выключена | `lib/payments` |
 | DaData | подсказки адресов и точки на карте | `lib/geo/dadata.ts` |
 | n8n | получает копию события о заказе и заявке; в Telegram пишет сам сайт | `lib/n8n.ts` |
-| Posiflora | прежняя касса, **убираем** | `lib/posiflora` |
+| Яндекс Бизнес | сам читает каталог по ссылке `/yandex.xml` и показывает букеты в карточке студии | `lib/yandex-price.ts` |
 
 ## Переменные окружения
 
@@ -133,15 +132,15 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
   `SUPABASE_SERVICE_ROLE_KEY`
 - Telegram: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`,
   `STAFF_TELEGRAM_CHAT_IDS`, `TELEGRAM_API_BASE`, `TELEGRAM_ORDER_WIDGETS`
-- Секреты задач: `REMINDERS_CRON_SECRET`, `CATALOG_SYNC_SECRET`
+- Секрет задач: `REMINDERS_CRON_SECRET`
 - СМС: `SMSRU_API_ID`, `SEND_SMS_HOOK_SECRET`
 - Оплата: `VTB_API_BASE`, `VTB_TOKEN_URL`, `VTB_CLIENT_ID`,
   `VTB_CLIENT_SECRET`, `VTB_MERCHANT_AUTH`, `VTB_TAX_TYPE`, `ONLINE_PAYMENT`,
   `NODE_EXTRA_CA_CERTS`
-- Прочее: `DADATA_API_KEY`, `N8N_ORDER_WEBHOOK_URL`, `POSIFLORA_*`
+- Прочее: `DADATA_API_KEY`, `N8N_ORDER_WEBHOOK_URL`
 
 Код их больше не читает: `TPAY_SECRET_KEY`, `SBP_MERCHANT_ID`,
-`N8N_PAYMENT_WEBHOOK_URL`.
+`N8N_PAYMENT_WEBHOOK_URL`, `CATALOG_SYNC_SECRET`, `POSIFLORA_*`.
 
 ## Что не готово
 

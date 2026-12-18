@@ -38,7 +38,6 @@ export function MoneyView({ money }: { money: Money }) {
             <h1 className={ui.h1}>Деньги · {monthLabel(money.month)}</h1>
             <p className={`${ui.muted} mt-1`}>
               {money.isCurrent ? `Месяц идёт — по ${Number(money.to.slice(8, 10))} число` : "Месяц закрыт"}
-              {money.posifloraPart && " · смены и оплаты — из Posiflora (только чтение)"}
             </p>
           </div>
           <div className="flex gap-2">
@@ -86,7 +85,7 @@ export function MoneyView({ money }: { money: Money }) {
         ) : (
           <ul className="mt-3 divide-y divide-zinc-100">
             {money.shifts.map((s, i) => (
-              <ShiftLine key={`${s.source}${s.openedAt}${i}`} s={s} />
+              <ShiftLine key={`${s.openedAt}${i}`} s={s} />
             ))}
           </ul>
         )}
@@ -98,10 +97,7 @@ export function MoneyView({ money }: { money: Money }) {
           <ul className="mt-3 space-y-2 text-sm">
             {money.methods.map((m) => (
               <li key={m.title} className="flex items-baseline justify-between gap-3">
-                <span className="text-zinc-800">
-                  {m.title}
-                  {m.note && <span className="text-xs text-amber-800"> · {m.note}</span>}
-                </span>
+                <span className="text-zinc-800">{m.title}</span>
                 <span className="tabular-nums text-zinc-900">{formatMoney(Math.round(m.amount))}</span>
               </li>
             ))}
@@ -121,13 +117,6 @@ export function MoneyView({ money }: { money: Money }) {
 
         <section className={ui.cardPad}>
           <h2 className={ui.h2}>Наличные: внесено и выдано</h2>
-          {money.posifloraPart && (
-            <p className="mt-1 text-sm text-zinc-500">
-              {money.posifloraPart.from === money.from && money.posifloraPart.to === money.to
-                ? "Выдачи из кассы Posiflora её API не отдаёт — они появятся здесь после перехода на Учёт."
-                : "До перехода на Учёт выдачи из кассы Posiflora не видны — ниже только Учёт."}
-            </p>
-          )}
           <CashList title="Выдано" list={money.cashOut} />
           <CashList title="Внесено" list={money.cashIn} />
         </section>

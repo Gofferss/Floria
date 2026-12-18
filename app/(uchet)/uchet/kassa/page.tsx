@@ -25,7 +25,7 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
 
   const [shift, assortment, vitrine, methods, settings, approvers, recipes] = await Promise.all([
     getOpenShift(location.id),
-    listKassaAssortment(location.id, location.isTraining),
+    listKassaAssortment(location.id),
     // Себестоимость кассе не нужна — флорист её не видит.
     listVitrine(location.id, false),
     listPaymentMethods(),

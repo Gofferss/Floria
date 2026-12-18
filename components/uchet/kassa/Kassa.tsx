@@ -571,10 +571,10 @@ export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shif
           current={check.customer}
           bonusNote={
             !settings.bonusesEnabled
-              ? "Бонусы пока ведёт Posiflora: здесь видно, сколько их, а списать и начислить — там."
+              ? "Бонусы выключены: видно, сколько их, но касса их не начисляет и не списывает."
               : isTraining
                 ? "В «Тренировке» бонусы не начисляются и не списываются."
-                : `Бонусы ведёт Учёт: за покупку начислится ${settings.bonusPercent.toLocaleString("ru-RU")}%, оплатить ими можно в окне оплаты.`
+                : `За покупку начислится ${settings.bonusPercent.toLocaleString("ru-RU")}%, оплатить ими можно в окне оплаты.`
           }
           onPick={(customer) => update((c) => ({ ...c, customer }))}
           onClose={() => setDialog(null)}

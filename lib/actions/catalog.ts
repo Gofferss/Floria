@@ -6,23 +6,17 @@ import { requireStaffAction } from "@/lib/auth/server";
 import { IMAGE_TYPE_ERROR, imageExtension } from "@/lib/image-upload";
 import { canUseSiteAdmin } from "@/lib/auth/roles";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { searchInventoryItems, recomputeProductAvailability, type InventoryItemOption } from "@/lib/posiflora";
 import { parsePricingMode, type AvailabilityMode, type PricingMode, type ProductSize } from "@/lib/products";
 import { normalizeSeasonMonths } from "@/lib/season";
-import { isValidProductSlug } from "@/lib/posiflora/slug";
+import { isValidProductSlug } from "@/lib/product-slug";
 
 // ================================================================
 // Server Actions для ручного редактирования каталога в /admin/catalog.
-// Товары, которые приходят из Posiflora (lib/posiflora/catalog.ts),
-// тоже можно редактировать здесь — синк трогает только name/description/
-// price/category_id/is_available и никогда не трогает availability_mode,
-// attributes (sizes/composition) или images, так что правки
-// куратора переживают следующий синк.
 //
-// Товары, созданные вручную (не из Posiflora), получают
-// posiflora_product_id вида 'admin:<uuid>' — по аналогии с 'seed:'
-// у сид-данных. Синк специально исключает оба префикса из чистки
-// пропавших товаров (см. syncPosifloraCatalog).
+// Колонка products.posiflora_product_id осталась от прежней кассы, но
+// обязательная: у нас в ней пометка, откуда взялся букет, — 'admin:<uuid>'
+// из админки, 'telegram:' из бота, 'recipe:' из рецепта, 'seed:' из первого
+// наполнения.
 // ================================================================
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
@@ -49,14 +43,6 @@ export async function getCatalogCategories(): Promise<AdminCategory[]> {
   return data ?? [];
 }
 
-export type AvailabilitySource = "manual" | "recipe";
-
-export type RecipeItemInput = {
-  posifloraInventoryItemId: string;
-  itemName: string;
-  quantity: number;
-};
-
 export type ProductInput = {
   name: string;
   slug: string;
@@ -67,8 +53,6 @@ export type ProductInput = {
   stockQuantity: number;
   availabilityMode: AvailabilityMode;
   pricingMode: PricingMode;
-  availabilitySource: AvailabilitySource;
-  recipeItems: RecipeItemInput[];
   isActive: boolean;
   images: string[];
   composition: string[];
@@ -91,34 +75,6 @@ function validateProductInput(input: ProductInput): string | null {
     return "Старая цена не может быть меньше текущей";
   }
   if (input.sizes.length === 0) return "Добавьте хотя бы один размер";
-  if (input.availabilitySource === "recipe" && input.recipeItems.length === 0) {
-    return "Добавьте хотя бы один ингредиент в состав или переключите наличие обратно на ручное";
-  }
-  return null;
-}
-
-/** Полная замена рецепта товара — проще и надёжнее построчного diff при таком небольшом объёме строк. */
-async function replaceRecipeItems(productId: string, items: RecipeItemInput[]): Promise<string | null> {
-  const supabaseAdmin = getSupabaseAdmin();
-
-  const { error: deleteError } = await supabaseAdmin
-    .from("product_recipe_items")
-    .delete()
-    .eq("product_id", productId);
-  if (deleteError) return `Не удалось обновить состав: ${deleteError.message}`;
-
-  if (items.length === 0) return null;
-
-  const { error: insertError } = await supabaseAdmin.from("product_recipe_items").insert(
-    items.map((item) => ({
-      product_id: productId,
-      posiflora_inventory_item_id: item.posifloraInventoryItemId,
-      item_name: item.itemName,
-      quantity: item.quantity,
-    }))
-  );
-  if (insertError) return `Не удалось сохранить состав: ${insertError.message}`;
-
   return null;
 }
 
@@ -152,7 +108,7 @@ export async function createProduct(
       is_active: input.isActive,
       availability_mode: input.availabilityMode,
       pricing_mode: input.pricingMode,
-      availability_source: input.availabilitySource,
+      availability_source: "manual",
       season_months: normalizeSeasonMonths(input.seasonMonths),
       nickname: input.nickname.replace(/\s+/g, " ").trim().slice(0, 60) || null,
       images: input.images,
@@ -168,15 +124,6 @@ export async function createProduct(
     }
     return { success: false, error: "Не удалось сохранить товар" };
   }
-
-  const recipeError = await replaceRecipeItems(product.id, input.recipeItems);
-  if (recipeError) return { success: false, error: recipeError };
-
-  // Статус наличия пересчитываем СРАЗУ, а не ждём следующей полной
-  // синхронизации каталога: иначе куратор указывает в составе 101 розу при
-  // 97 на складе, сохраняет — и видит прежнее «в наличии», не понимая,
-  // почему. Функция сама ничего не делает, если наличие ведут вручную.
-  await recomputeProductAvailability(product.id);
 
   revalidatePath("/admin/catalog");
   revalidatePath("/catalog");
@@ -218,7 +165,7 @@ export async function updateProduct(
       is_active: input.isActive,
       availability_mode: input.availabilityMode,
       pricing_mode: input.pricingMode,
-      availability_source: input.availabilitySource,
+      availability_source: "manual",
       season_months: normalizeSeasonMonths(input.seasonMonths),
       nickname: input.nickname.replace(/\s+/g, " ").trim().slice(0, 60) || null,
       images: input.images,
@@ -235,15 +182,6 @@ export async function updateProduct(
     }
     return { success: false, error: "Не удалось сохранить товар" };
   }
-
-  const recipeError = await replaceRecipeItems(product.id, input.recipeItems);
-  if (recipeError) return { success: false, error: recipeError };
-
-  // Статус наличия пересчитываем СРАЗУ, а не ждём следующей полной
-  // синхронизации каталога: иначе куратор указывает в составе 101 розу при
-  // 97 на складе, сохраняет — и видит прежнее «в наличии», не понимая,
-  // почему. Функция сама ничего не делает, если наличие ведут вручную.
-  await recomputeProductAvailability(product.id);
 
   revalidatePath("/admin/catalog");
   revalidatePath("/catalog");
@@ -269,11 +207,7 @@ export async function toggleProductActive(id: string, isActive: boolean): Promis
   return { success: true, data: null };
 }
 
-/**
- * Наличие прямо из списка. Заодно выключает «определять автоматически по
- * составу»: человек решил сам, и расчёт по складу не должен это перебить.
- * Состав для проверки остаётся в карточке — автоматику можно вернуть.
- */
+/** Наличие прямо из списка. */
 export async function setProductAvailability(id: string, mode: AvailabilityMode): Promise<ActionResult<null>> {
   await requireStaff();
   if (mode !== "in_stock" && mode !== "made_to_order") return { success: false, error: "Неизвестное наличие" };
@@ -305,10 +239,8 @@ export async function setProductAvailability(id: string, mode: AvailabilityMode)
  * ON DELETE SET NULL. В заказе останется всё, что нужно для чека, — исчезнет
  * только ссылка на карточку.
  *
- * Важное ограничение: товар, пришедший из Posiflora, синхронизация заведёт
- * заново при следующем прогоне — удалять имеет смысл только то, что создано
- * вручную (posiflora_product_id вида seed: или admin:). Для товаров из CRM
- * правильный инструмент — скрытие через toggleProductActive.
+ * Если букет просто временно не нужен, его лучше скрыть
+ * (toggleProductActive): тогда не сломаются ссылки на него.
  */
 export async function deleteProduct(id: string): Promise<ActionResult<null>> {
   await requireStaff();
@@ -332,23 +264,15 @@ export type AdminProductDetail = ProductInput & { id: string };
 export async function getProductForEdit(id: string): Promise<AdminProductDetail | null> {
   await requireStaff();
 
-  const supabaseAdmin = getSupabaseAdmin();
-
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await getSupabaseAdmin()
     .from("products")
     .select(
-      "id, name, slug, category_id, description, price, old_price, stock_quantity, is_active, availability_mode, availability_source, pricing_mode, season_months, nickname, images, attributes"
+      "id, name, slug, category_id, description, price, old_price, stock_quantity, is_active, availability_mode, pricing_mode, season_months, nickname, images, attributes"
     )
     .eq("id", id)
     .maybeSingle();
 
   if (error || !data) return null;
-
-  const { data: recipeRows } = await supabaseAdmin
-    .from("product_recipe_items")
-    .select("posiflora_inventory_item_id, item_name, quantity")
-    .eq("product_id", id)
-    .order("created_at", { ascending: true });
 
   const attributes = (data.attributes ?? {}) as {
     sizes?: ProductSize[];
@@ -366,12 +290,6 @@ export async function getProductForEdit(id: string): Promise<AdminProductDetail 
     stockQuantity: data.stock_quantity,
     availabilityMode: data.availability_mode === "made_to_order" ? "made_to_order" : "in_stock",
     pricingMode: parsePricingMode(data.pricing_mode),
-    availabilitySource: data.availability_source === "recipe" ? "recipe" : "manual",
-    recipeItems: (recipeRows ?? []).map((r) => ({
-      posifloraInventoryItemId: r.posiflora_inventory_item_id,
-      itemName: r.item_name,
-      quantity: Number(r.quantity),
-    })),
     isActive: data.is_active,
     seasonMonths: normalizeSeasonMonths(data.season_months as number[] | null),
     nickname: (data.nickname as string | null) ?? "",
@@ -379,17 +297,6 @@ export async function getProductForEdit(id: string): Promise<AdminProductDetail 
     composition: attributes.composition ?? [],
     sizes: attributes.sizes?.length ? attributes.sizes : [{ id: "std", label: "Стандарт", priceModifier: 0 }],
   };
-}
-
-/** Поиск позиций склада Posiflora для автокомплита в форме рецепта. */
-export async function searchInventoryItemsAction(query: string): Promise<InventoryItemOption[]> {
-  await requireStaff();
-  try {
-    return await searchInventoryItems(query);
-  } catch (error) {
-    console.error("[searchInventoryItemsAction]", error);
-    return [];
-  }
 }
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;

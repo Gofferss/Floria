@@ -270,7 +270,7 @@ export function CustomerPanel({
   onClose,
 }: {
   current: Customer | null;
-  /** Как сейчас работают бонусы: Posiflora, «Тренировка» или Учёт. */
+  /** Как сейчас работают бонусы: в «Тренировке» они не двигаются. */
   bonusNote: string;
   onPick: (c: Customer | null) => void;
   onClose: () => void;
@@ -375,7 +375,6 @@ export function CustomerPanel({
 
 /**
  * Клиента нет в базе — добавить тут же: номер уже набран, имя по желанию.
- * Карточка заводится только у нас, не в Posiflora (см. customer-actions).
  */
 function NewCustomerForm({ phone, onCreated }: { phone: string; onCreated: (c: Customer) => void }) {
   const toast = useToast();

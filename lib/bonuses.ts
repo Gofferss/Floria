@@ -4,14 +4,8 @@ import { notifyStaffTelegram } from "@/lib/n8n";
 import { escapeTelegramHtml } from "@/lib/telegram/bot";
 
 // ================================================================
-// Бонусы на стороне сайта — после перехода на бонусы Учёта (миграция 033,
-// pos_settings.bonuses_enabled). До перехода ничего здесь не действует:
-// баланс ведёт Posiflora, сайт его только показывает.
-//
-// После перехода баланс — итог журнала customer_bonus_moves, двигает его
-// только bonus_move в базе. Поэтому:
-//   * синхронизация с Posiflora больше не пишет bonus_balance
-//     (lib/customer-sync.ts спрашивает bonusesInUchet);
+// Бонусы на стороне сайта. Баланс — итог журнала customer_bonus_moves,
+// двигает его только bonus_move в базе (миграция 033). Поэтому:
 //   * оплата заказа сайта списывает потраченные бонусы и начисляет новые
 //     (settleSiteOrderBonuses — и при оплате онлайн, и при ручной отметке
 //     «оплачен» в админке);
@@ -19,32 +13,19 @@ import { escapeTelegramHtml } from "@/lib/telegram/bot";
 //     начисленное (reverseSiteOrderBonuses из updateOrderStatus).
 // ================================================================
 
-let cached: { at: number; on: boolean; percent: number } | null = null;
-
-async function mode(): Promise<{ on: boolean; percent: number }> {
-  if (cached && Date.now() - cached.at < 30_000) return cached;
-  const { data, error } = await getSupabaseAdmin().from("pos_settings").select("bonuses_enabled, bonus_percent").eq("id", true).maybeSingle();
+/** Процент начисления — из «Настроек» Учёта, один на сайт и кассу. */
+async function earnPercent(): Promise<number> {
+  const { data, error } = await getSupabaseAdmin().from("pos_settings").select("bonus_percent").eq("id", true).maybeSingle();
   if (error) throw new Error(`Настройки бонусов: ${error.message}`);
-  cached = { at: Date.now(), on: !!data?.bonuses_enabled, percent: Number(data?.bonus_percent) || 0 };
-  return cached;
-}
-
-/** Бонусы ведёт Учёт (а не Posiflora). Сбой чтения настроек — считаем «нет»: так сайт ведёт себя по-старому. */
-export async function bonusesInUchet(): Promise<boolean> {
-  try {
-    return (await mode()).on;
-  } catch (e) {
-    console.error("[bonuses]", e instanceof Error ? e.message : e);
-    return false;
-  }
+  return Number(data?.bonus_percent) || 0;
 }
 
 /**
- * Баланс по телефону из Учёта — для бота, когда бонусы уже ведёт Учёт.
+ * Баланс по телефону — для бота.
  * null — карточки с таким номером нет. Бросает при ошибке базы: «нет
  * такого номера» и «база не ответила» — разные ответы человеку.
  */
-export async function uchetBonusBalanceByPhone(phone: string): Promise<number | null> {
+export async function bonusBalanceByPhone(phone: string): Promise<number | null> {
   const { data, error } = await getSupabaseAdmin().from("customers").select("bonus_balance").eq("phone", phone).maybeSingle();
   if (error) throw new Error(`Баланс бонусов: ${error.message}`);
   return data ? Number(data.bonus_balance) || 0 : null;
@@ -79,8 +60,7 @@ async function move(m: Move): Promise<number> {
 async function applySiteOrderBonuses(order: PaidSiteOrder): Promise<{ spent: number; earned: number; short: number }> {
   const none = { spent: 0, earned: 0, short: 0 };
   if (!order.customerId || (order.paidVia === "bank" && isVtbSandbox())) return none;
-  const { on, percent } = await mode();
-  if (!on) return none;
+  const percent = await earnPercent();
   const want = Math.max(0, Math.floor(order.bonusUsed));
   const spent = want ? -(await move({ customer: order.customerId, delta: -want, kind: "spend", order: order.id, comment: `Заказ сайта ${order.number}`, clamp: true })) : 0;
   const earn = Math.floor((Math.max(0, order.total) * percent) / 100);

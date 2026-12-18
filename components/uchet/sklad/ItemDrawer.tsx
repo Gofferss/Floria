@@ -86,7 +86,7 @@ export function ItemDrawer({ row, groups, reasons, withCosts, isTraining, onClos
 
   const activeReasons = reasons.filter((r) => r.isActive);
   const moved = daysSince(row.lastMovementAt);
-  const costShown = withCosts ? (row.avgCost && row.avgCost > 0 ? row.avgCost : row.posifloraUnitCost) : null;
+  const costShown = withCosts && row.avgCost && row.avgCost > 0 ? row.avgCost : null;
 
   async function run(action: Parameters<typeof quickAction>[0], verb: string) {
     setBusy(true);
@@ -183,12 +183,9 @@ export function ItemDrawer({ row, groups, reasons, withCosts, isTraining, onClos
           {/* Главные цифры */}
           <dl className="grid grid-cols-2 gap-px bg-zinc-200">
             <div className="bg-white p-4">
-              <dt className={ui.label}>{isTraining ? "Остаток в Posiflora" : "Остаток"}</dt>
-              <dd className={`mt-1 text-2xl font-semibold tabular-nums ${((isTraining ? row.posifloraQty : row.qty) ?? 0) < 0 ? "text-red-600" : "text-zinc-900"}`}>
-                {formatQty(isTraining ? row.posifloraQty : row.qty)} <span className="text-sm font-normal text-zinc-500">{row.unit}</span>
-              </dd>
-              <dd className="mt-0.5 text-xs text-zinc-500">
-                {isTraining ? `в тренировке: ${formatQty(row.qty)}` : `в Posiflora: ${formatQty(row.posifloraQty)}`}
+              <dt className={ui.label}>{isTraining ? "Остаток в тренировке" : "Остаток"}</dt>
+              <dd className={`mt-1 text-2xl font-semibold tabular-nums ${row.qty < 0 ? "text-red-600" : "text-zinc-900"}`}>
+                {formatQty(row.qty)} <span className="text-sm font-normal text-zinc-500">{row.unit}</span>
               </dd>
             </div>
             <div className="bg-white p-4">

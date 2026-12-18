@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { dayStart, studioDate } from "@/lib/uchet/order-queries";
-import { loadSummary, resolvePeriod, type SourceBlock, type Summary } from "@/lib/uchet/summary";
+import { isFailed, loadSummary, resolvePeriod, type Summary } from "@/lib/uchet/summary";
 import {
   answerCallbackQuery,
   answerWidgetQuery,
@@ -25,7 +25,7 @@ import { noteWidgetFailure, widgetsLikelyAllowed } from "@/lib/telegram/widget-a
 // Поэтому выручку и прибыль видит только владелец.
 //
 // Заказы — с сайта (заказы магазина появятся, когда запустим учёт);
-// деньги — та же «Сводка», что в учёте (Posiflora + учёт, с кэшем).
+// деньги — та же «Сводка», что в учёте: чеки магазина и заказы сайта.
 // ================================================================
 
 type Tab = "today" | "orders" | "money";
@@ -39,15 +39,13 @@ const STAGE: Record<string, string> = {
   delivering: "в пути",
 };
 const MAX_BYTES = 1000;
-/** Telegram ждёт ответа 15 секунд; Posiflora бывает медленной. */
+/** Telegram ждёт ответа 15 секунд — ответить надо раньше. */
 const MONEY_TIMEOUT_MS = 11_000;
 
 const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Simferopol" });
 const dayMonthFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
 
-const MONTH_IN = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
 const rub = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/ /g, " ")} ₽`;
-const mln = (n: number) => (n / 1_000_000).toFixed(1).replace(".", ",");
 const now = () => timeFmt.format(new Date());
 
 function plural(n: number, one: string, few: string, many: string): string {
@@ -147,15 +145,9 @@ async function orders(): Promise<string> {
   );
 }
 
-function sumBlocks(s: Summary): { revenue: number; checks: number; profit: number | null; failed: boolean } {
-  const ok = s.blocks.filter((b): b is SourceBlock => !("error" in b));
-  const profits = ok.map((b) => b.profit);
-  return {
-    revenue: ok.reduce((a, b) => a + b.revenue, 0),
-    checks: ok.reduce((a, b) => a + b.checks, 0),
-    profit: profits.some((p) => p === null) ? null : profits.reduce<number>((a, p) => a + (p ?? 0), 0),
-    failed: ok.length < s.blocks.length,
-  };
+/** Магазин и сайт вместе — как в «Сводке». Чеки не загрузились — остаётся хотя бы сайт. */
+function totals(s: Summary): { revenue: number; checks: number } {
+  return isFailed(s.sales) ? { revenue: s.site.amount, checks: s.site.count } : s.sales;
 }
 
 async function money(): Promise<string> {
@@ -163,35 +155,21 @@ async function money(): Promise<string> {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), MONEY_TIMEOUT_MS));
   const result = await Promise.race([work, timeout]);
   if (!result) {
-    // Считаться продолжит в фоне и ляжет в кэш — повторное нажатие будет быстрым.
     work.catch(() => undefined);
-    return JSON.stringify({ t: "money", at: now(), err: "Posiflora отвечает долго — нажмите «Деньги» ещё раз через минуту" });
+    return JSON.stringify({ t: "money", at: now(), err: "База отвечает долго — нажмите «Деньги» ещё раз через минуту" });
   }
   const [d, m] = result;
-  const td = sumBlocks(d);
-  const mo = sumBlocks(m);
+  const td = totals(d);
+  const mo = totals(m);
+  const checks = (n: number) => `${n} ${plural(n, "чек", "чека", "чеков")}`;
   const r: [string, string, string][] = [
-    ["Сегодня", rub(td.revenue), `${td.checks} ${plural(td.checks, "чек", "чека", "чеков")}`],
-    [m.period.title, rub(mo.revenue), mo.profit !== null ? `прибыль ${rub(mo.profit)}` : `${mo.checks} ${plural(mo.checks, "чек", "чека", "чеков")}`],
+    ["Сегодня", rub(td.revenue), checks(td.checks)],
+    [m.period.title, rub(mo.revenue), checks(mo.checks)],
   ];
   if (mo.checks > 0) r.push(["Средний чек", rub(mo.revenue / mo.checks), "за месяц"]);
-  if (m.site.count > 0) r.push(["С сайта", rub(m.site.amount), `${m.site.count} ${plural(m.site.count, "заказ", "заказа", "заказов")} за месяц`]);
-
-  let th: { p: number; a: string; f: string } | null = null;
-  if (!("error" in m.threshold)) {
-    const t = m.threshold;
-    const when = (iso: string | null) => (iso ? dayMonthFmt.format(new Date(`${iso.slice(0, 10)}T00:00:00Z`)).replace(".", "") : null);
-    const parts = [
-      t.crossedMonth
-        ? `порог пройден в ${MONTH_IN[Number(t.crossedMonth.slice(5, 7)) - 1] ?? t.crossedMonth}`
-        : `прогноз на год ${mln(t.forecast)} млн`,
-      !t.crossedMonth && when(t.crossDate) ? `порог ~${when(t.crossDate)}` : null,
-      when(t.vatFrom) ? `НДС с ${when(t.vatFrom)}` : null,
-    ].filter(Boolean);
-    th = { p: Math.round((t.income / t.limit) * 100), a: `${mln(t.income)} из ${mln(t.limit)} млн`, f: parts.join(" · ") };
-  }
-  const failed = td.failed || mo.failed;
-  return JSON.stringify({ t: "money", at: now(), r, th, err: failed ? "Часть данных не загрузилась — цифры могут быть неполными" : undefined });
+  if (m.site.count > 0) r.push(["В т.ч. с сайта", rub(m.site.amount), `${m.site.count} ${plural(m.site.count, "заказ", "заказа", "заказов")} за месяц`]);
+  const failed = isFailed(d.sales) || isFailed(m.sales);
+  return JSON.stringify({ t: "money", at: now(), r, err: failed ? "Чеки магазина не загрузились — цифры неполные" : undefined });
 }
 
 const BUILD: Record<Tab, () => Promise<string>> = { today, orders, money };
@@ -218,13 +196,8 @@ function header(title: string, at: string | undefined): string {
   return `<b>${esc(title)}</b>${at ? `  <i>на ${esc(at)}</i>` : ""}`;
 }
 
-function bar(percent: number): string {
-  const full = Math.max(0, Math.min(10, Math.round(percent / 10)));
-  return "▰".repeat(full) + "▱".repeat(10 - full);
-}
-
 type TodayData = { at: string; k: [string, number, number][]; l: string[] };
-type MoneyData = { at: string; r?: [string, string, string][]; th?: { p: number; a: string; f: string } | null; err?: string };
+type MoneyData = { at: string; r?: [string, string, string][]; err?: string };
 
 function todayText(d: TodayData): string {
   return [
@@ -252,7 +225,6 @@ function ordersText(rows: OrderRow[], total: number): string {
 function moneyText(d: MoneyData): string {
   if (!d.r) return `${header("Деньги", d.at)}\n\n⚠️ ${esc(d.err ?? "Нет данных")}`;
   const lines = [header("Деньги", d.at), "", ...d.r.map(([label, value, note]) => `${esc(label)}: <b>${esc(value)}</b>${note ? ` · ${esc(note)}` : ""}`)];
-  if (d.th) lines.push("", `<b>Порог 20 млн:</b> ${esc(d.th.a)} (${d.th.p}%)`, bar(d.th.p), esc(d.th.f));
   if (d.err) lines.push("", `⚠️ ${esc(d.err)}`);
   return lines.join("\n");
 }

@@ -8,7 +8,7 @@
 // Ответы (JSON, до 1024 байт), поле t — вкладка, at — время «на сейчас»:
 //   today:  k — плитки [подпись, число, 1 если тревожно], l — строки
 //   orders: o — [когда, №, имя, этап, сумма, оплачен 0/1], m — сколько ещё
-//   money:  r — [подпись, сумма, пояснение], th — {p: %, a, f} порог 20 млн
+//   money:  r — [подпись, сумма, пояснение]
 //   err — что не так (тогда показываем прежние данные и эту строку)
 // Лимиты Telegram: HTML до 32 КБ / 4 КБ после zlib -9
 // (scripts/check-widget-size.mjs). Текст из ответа — только textContent.
@@ -36,10 +36,6 @@ body{font:14px/1.35 -apple-system,system-ui,sans-serif;color:var(--tx);padding:1
 .r{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px solid var(--sb)}
 .r b{font-size:16px}
 .r span{font-size:12px;color:var(--hi);text-align:right}
-.th{margin-top:10px;background:var(--sb);border-radius:10px;padding:8px 10px;font-size:13px}
-.bar{height:6px;border-radius:3px;background:var(--bg);margin:6px 0;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--ac)}
-.th .s{font-size:12px;color:var(--hi)}
 .er{margin-top:8px;color:var(--er);font-size:13px}
 .em{margin-top:10px;color:var(--hi);font-size:13px}
 </style>
@@ -67,8 +63,7 @@ if(!(d.o||[]).length)add(l2,el("p","em","Активных заказов нет"
 (d.o||[]).forEach(function(o){var b=add(l2,el("div","o"));add(b,el("p",null,o[0]+" · "+o[2]));var s=add(b,el("p","s",o[3]+" · "+o[4]+" · "+o[1]));if(!o[5])add(s,el("span","np"," · не оплачен"))});
 if(d.m)add(l2,el("p","em","и ещё "+d.m))}
 else{
-(d.r||[]).forEach(function(r){var row=add(c,el("div","r"));var a=add(row,el("div"));add(a,el("p",null,r[0]));add(a,el("b",null,r[1]));add(row,el("span",null,r[2]||""))});
-if(d.th){var t=add(c,el("div","th"));add(t,el("p",null,"Порог 20 млн: "+d.th.a));var bar=add(t,el("div","bar"));var i=add(bar,el("i"));i.style.width=Math.min(100,d.th.p)+"%";add(t,el("p","s",d.th.f))}}
+(d.r||[]).forEach(function(r){var row=add(c,el("div","r"));var a=add(row,el("div"));add(a,el("p",null,r[0]));add(a,el("b",null,r[1]));add(row,el("span",null,r[2]||""))});}
 if(err||d&&d.err)add(c,el("p","er",err||d.err));
 }
 function load(){

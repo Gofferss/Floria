@@ -473,7 +473,7 @@ const MAX_ITEM_PHOTO_SIZE = 8 * 1024 * 1024;
 /**
  * Фото позиции — чтобы в кассе и на складе находить её глазами. Файл уже
  * ужат в браузере (lib/prepare-image.ts). Старое фото в хранилище не
- * удаляем: его могли перенести из Posiflora, и оно может понадобиться.
+ * удаляем: оно может понадобиться.
  */
 export async function uploadItemPhoto(itemId: string, formData: FormData): Promise<Result<{ url: string }>> {
   await requireStaff();

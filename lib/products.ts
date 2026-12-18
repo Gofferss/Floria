@@ -7,7 +7,7 @@ import { inSeasonFilter, normalizeSeasonMonths } from "@/lib/season";
 //
 // Читаем анонимным ключом — RLS-политика public_read_active_products
 // разрешает SELECT только активных записей. Запись в каталог идёт
-// исключительно через service-role клиент (синхронизация с Posiflora).
+// исключительно через service-role клиент (админка, бот, рецепты Учёта).
 //
 // ВАЖНО: все функции стали АСИНХРОННЫМИ. Вызывать их можно только из
 // серверных компонентов / route handlers (`await getProducts()`),

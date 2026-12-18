@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireStaffAction } from "@/lib/auth/server";
 import { isOwnerRole } from "@/lib/auth/roles";
-import { posifloraCached, jsonRows, MINUTE } from "@/lib/posiflora/cached";
 import type { PayPart } from "@/lib/uchet/pay-parts";
 
 // ================================================================
@@ -66,7 +65,7 @@ export async function setPayScheme(employeeId: string, from: string, parts: PayP
   return { success: true };
 }
 
-/** Отметка табеля рукой владельца: работал / не работал. Перекрывает смены Posiflora и вход по PIN. */
+/** Отметка табеля рукой владельца: работал / не работал. Перекрывает вход по PIN. */
 export async function setWorkDay(employeeId: string, day: string, worked: boolean): Promise<Result> {
   const staff = await owner();
   if (!isUuid(employeeId) || !isDay(day)) return fail("День не тот");
@@ -120,50 +119,6 @@ export async function deletePayout(id: string): Promise<Result> {
   if (!isUuid(id)) return fail("Запись не найдена");
   const { error } = await getSupabaseAdmin().from("hr_payouts").delete().eq("id", id);
   if (error) return fail(`Не удалилось: ${error.message}`);
-  refresh();
-  return { success: true };
-}
-
-async function workerNames(): Promise<Map<string, { first: string; full: string }>> {
-  const res = await posifloraCached("/workers?page[size]=100", 60 * MINUTE);
-  return new Map(
-    jsonRows(res).map((w) => {
-      const first = String(w.attributes?.firstName ?? "").trim();
-      const full = [first, String(w.attributes?.lastName ?? "").trim()].filter(Boolean).join(" ") || "Без имени";
-      return [w.id, { first: first || full, full }];
-    })
-  );
-}
-
-/** Связать человека с сотрудником Posiflora (или снять связь). */
-export async function linkPosifloraWorker(employeeId: string, workerId: string | null): Promise<Result> {
-  await owner();
-  if (!isUuid(employeeId)) return fail("Человек не найден");
-  if (workerId !== null && !(await workerNames()).has(workerId)) return fail("Такого сотрудника в Posiflora нет");
-  const { error } = await getSupabaseAdmin().from("hr_employees").update({ posiflora_worker_id: workerId }).eq("id", employeeId);
-  if (error) return fail(error.message.includes("hr_employees_posiflora_worker") ? "Этот сотрудник Posiflora уже связан с другим человеком" : `Не сохранилось: ${error.message}`);
-  refresh();
-  return { success: true };
-}
-
-/**
- * Завести людей из Posiflora — без PIN: на айпаде они не появятся, пока
- * владелец не задаст PIN в «Людях». Должность — флорист, её можно сменить.
- */
-export async function addFromPosiflora(workerIds: string[]): Promise<Result> {
-  await owner();
-  if (!Array.isArray(workerIds) || !workerIds.length || workerIds.length > 50) return fail("Некого добавлять");
-  const names = await workerNames();
-  const admin = getSupabaseAdmin();
-  const { data: linked, error: readError } = await admin.from("hr_employees").select("posiflora_worker_id").not("posiflora_worker_id", "is", null);
-  if (readError) return fail(readError.message);
-  const taken = new Set((linked ?? []).map((r) => r.posiflora_worker_id));
-  const rows = workerIds
-    .filter((id) => names.has(id) && !taken.has(id))
-    .map((id) => ({ full_name: names.get(id)!.full, short_name: names.get(id)!.first, position: "florist", posiflora_worker_id: id }));
-  if (!rows.length) return fail("Эти люди уже есть в Учёте");
-  const { error } = await admin.from("hr_employees").insert(rows);
-  if (error) return fail(`Не сохранилось: ${error.message}`);
   refresh();
   return { success: true };
 }

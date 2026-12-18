@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Политика обработки персональных данных студии цветов Floria в Симферополе.",
 };
 
-const UPDATED_AT = "23 августа 2026";
+const UPDATED_AT = "18 декабря 2026";
 const SITE_HOST = "floria-simferopol.ru";
 
 export default function PrivacyPage() {
@@ -81,10 +81,6 @@ export default function PrivacyPage() {
             <h2>5. Передача данных третьим лицам</h2>
             <p>Для оказания услуг Оператор передаёт часть данных следующим сторонам:</p>
             <ol>
-              <li>
-                Оператору фискализации и учёта заказов (Posiflora) — для обработки
-                заказа и учёта бонусной программы;
-              </li>
               <li>
                 СМС-провайдеру — для доставки одноразового кода при входе в личный
                 кабинет;

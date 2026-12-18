@@ -6,7 +6,7 @@ import { inSeasonFilter } from "@/lib/season";
 // (см. migrations/001_setup_full_db.sql, 007_categories_occasions_admin.sql).
 // RLS-политика public_read_active_categories отдаёт только активные записи.
 // Запись — только через service-role (lib/actions/categories.ts) из
-// /admin/categories, либо синк с Posiflora (lib/posiflora/catalog.ts).
+// /admin/categories.
 // ================================================================
 
 export type Category = {

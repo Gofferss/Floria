@@ -66,20 +66,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { data: profile } = await supabase
-      .from("customers")
-      .select("full_name")
-      .eq("auth_user_id", user.id)
-      .maybeSingle();
-
-    const result = await linkAuthenticatedCustomerToPhone(user.id, phone, profile?.full_name);
+    const result = await linkAuthenticatedCustomerToPhone(user.id, phone);
 
     return NextResponse.json({
       ok: true,
       bonusBalance: result.bonusBalance,
     });
   } catch (error) {
-    console.error("Не удалось сохранить телефон / связать с Posiflora:", error);
+    console.error("Не удалось сохранить телефон:", error);
     return NextResponse.json({ error: "Не удалось сохранить номер, попробуйте ещё раз" }, { status: 500 });
   }
 }
