@@ -67,6 +67,21 @@ export function earliestDeliveryDate(options: { hasMadeToOrder: boolean; now?: D
   return toISODate(earliest);
 }
 
+/** За сколько часов до конца интервала он закрывается — как и весь день: в 21:00 при работе до 22:00. */
+const SLOT_HOURS_LEFT = 1;
+
+/**
+ * Интервал на сегодня уже не успеть: до его конца меньше часа или он прошёл.
+ * Одна функция для формы и сервера, как и earliestDeliveryDate.
+ */
+export function isSlotOver(slotId: string, deliveryDate: string, now?: Date): boolean {
+  const slot = TIME_SLOTS.find((s) => s.id === slotId);
+  if (!slot?.to) return false;
+  const studio = studioNow(now);
+  if (deliveryDate !== toISODate(studio)) return false;
+  return studio.getUTCHours() >= Number(slot.to.slice(0, 2)) - SLOT_HOURS_LEFT;
+}
+
 /** Стоимость доставки: самовывоз бесплатно, срочность — с надбавкой. */
 export function calcDeliveryPrice(options: { isPickup: boolean; timeSlot: string; itemsTotal: number }): number {
   if (options.isPickup || options.itemsTotal === 0) return 0;

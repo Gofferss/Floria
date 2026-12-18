@@ -79,7 +79,7 @@ export function Footer() {
                 {CONTACTS.email}
               </a>
               <Link
-                href="/contacts"
+                href="/contacts#callback"
                 className="font-body text-sm text-lavender-100/70 underline decoration-white/20 underline-offset-4 transition hover:text-gold-400"
               >
                 Обратный звонок
@@ -98,7 +98,7 @@ export function Footer() {
               {CONTACTS.hours}
             </p>
             <Link
-              href="/contacts"
+              href="/contacts#map"
               className="mt-3 inline-block font-body text-sm text-gold-400 underline decoration-gold-400/40 underline-offset-4 transition hover:text-gold-300"
             >
               Показать на карте

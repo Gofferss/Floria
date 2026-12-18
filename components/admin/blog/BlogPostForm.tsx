@@ -11,6 +11,7 @@ import {
   type AdminBlogPostDetail,
 } from "@/lib/actions/blog";
 import { slugify } from "@/lib/blog";
+import { studioNow } from "@/lib/checkout";
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
 import { ArrowRightIcon, CloseIcon } from "@/components/ui/Icons";
@@ -18,7 +19,7 @@ import { ArrowRightIcon, CloseIcon } from "@/components/ui/Icons";
 type Errors = Partial<Record<"title" | "slug" | "content", string>>;
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return studioNow().toISOString().slice(0, 10);
 }
 
 type BlogPostFormProps = {

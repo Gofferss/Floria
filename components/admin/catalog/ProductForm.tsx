@@ -17,12 +17,22 @@ import { slugify } from "@/lib/blog";
 import type { AvailabilityMode, PricingMode, ProductSize } from "@/lib/products";
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
-import { ArrowRightIcon, CloseIcon } from "@/components/ui/Icons";
+import { CloseIcon } from "@/components/ui/Icons";
 import { ProductSeasonField } from "@/components/admin/catalog/ProductSeasonField";
+import { catalogReturn } from "@/components/admin/catalog/CatalogPlace";
 import { normalizeSeasonMonths } from "@/lib/season";
 import { isValidProductSlug } from "@/lib/posiflora/slug";
 
-type Errors = Partial<Record<"name" | "slug" | "categoryId" | "price", string>>;
+type ErrorKey = "name" | "slug" | "categoryId" | "price";
+type Errors = Partial<Record<ErrorKey, string>>;
+
+/** Обязательные поля в том порядке, в каком они стоят в форме. */
+const REQUIRED_FIELDS: { key: ErrorKey; id: string }[] = [
+  { key: "name", id: "productName" },
+  { key: "slug", id: "productSlug" },
+  { key: "categoryId", id: "productCategory" },
+  { key: "price", id: "productPrice" },
+];
 
 /** Строка состава в форме: количество держим строкой — см. updateRecipeQuantity. */
 type RecipeRow = Omit<RecipeItemInput, "quantity"> & { quantity: string; key: string };
@@ -231,14 +241,16 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       next.price = "Укажите цену больше нуля";
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    // Кнопка «Сохранить» видна всегда, а поле с ошибкой может быть за экраном —
+    // показываем первое.
+    const first = REQUIRED_FIELDS.find((f) => next[f.key]);
+    if (first) document.getElementById(first.id)?.scrollIntoView({ block: "center" });
+    return !first;
   }
 
   async function handleSubmit() {
     if (status === "submitting") return;
     if (!validate()) {
-      // Поле с ошибкой может быть далеко вверху — без этой строки кнопка
-      // «Сохранить» будто молча не работает.
       setFormError("Не сохранено: исправьте поля, отмеченные красным");
       return;
     }
@@ -289,18 +301,15 @@ export function ProductForm({ categories, product }: ProductFormProps) {
       return;
     }
 
-    router.push("/admin/catalog");
+    // После правки — туда же, откуда открыли карточку; новый букет стоит первым,
+    // поэтому к нему — в начало списка.
+    const to = isEditing ? catalogReturn() : { url: "/admin/catalog", scroll: true };
+    router.push(to.url, { scroll: to.scroll });
     router.refresh();
   }
 
   return (
     <div className="flex flex-col gap-6">
-      {formError && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-body text-sm text-red-700">
-          {formError}
-        </div>
-      )}
-
       <div className="rounded-3xl border border-lavender-100 bg-white p-5 sm:p-7">
         <h2 className="font-display text-base font-semibold text-ink">Основное</h2>
 
@@ -718,11 +727,19 @@ export function ProductForm({ categories, product }: ProductFormProps) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-5 rounded-3xl border border-lavender-100 bg-white p-5 sm:p-7 sm:flex-row sm:items-center sm:justify-between">
+      {/* Закреплено у нижнего края экрана: сохранить можно с любого места формы.
+          Показ на сайте — здесь же, это вторая по частоте правка. */}
+      <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-lavender-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:px-5">
+        {formError && (
+          <p role="alert" className="w-full rounded-2xl bg-red-50 px-4 py-2.5 font-body text-sm text-red-700">
+            {formError}
+          </p>
+        )}
         <div className="flex items-center gap-3">
           <button
             type="button"
             role="switch"
+            aria-label="Показывать в каталоге"
             aria-checked={isActive}
             onClick={() => setIsActive((v) => !v)}
             className={`relative h-7 w-12 shrink-0 rounded-full transition ${
@@ -747,18 +764,11 @@ export function ProductForm({ categories, product }: ProductFormProps) {
           type="button"
           onClick={handleSubmit}
           disabled={status === "submitting" || imagesUploading}
-          className="flex items-center justify-center gap-2 rounded-full bg-gold-500 px-8 py-4 font-display text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition hover:bg-gold-600 disabled:cursor-not-allowed disabled:opacity-70"
+          className="ml-auto rounded-full bg-gold-500 px-6 py-3.5 font-display text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition hover:bg-gold-600 disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {status === "submitting" ? "Сохраняем..." : isEditing ? "Сохранить изменения" : "Добавить букет"}
-          {status !== "submitting" && <ArrowRightIcon className="h-4 w-4" />}
+          {status === "submitting" ? "Сохраняем..." : imagesUploading ? "Грузим фото..." : isEditing ? "Сохранить" : "Добавить букет"}
         </button>
       </div>
-      {/* Та же ошибка у кнопки: верх формы при сохранении обычно не виден. */}
-      {formError && (
-        <p role="alert" className="text-right font-body text-sm text-red-700">
-          {formError}
-        </p>
-      )}
     </div>
   );
 }

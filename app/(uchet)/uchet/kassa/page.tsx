@@ -21,7 +21,7 @@ export default async function KassaPage({ searchParams }: { searchParams: Promis
 
   // Сборка к заказу: только пока заказ не отдан. Что он того же места, проверит база.
   const order = params.mode === "assembly" && params.order && /^[0-9a-f-]{36}$/i.test(params.order) ? await getShopOrder(params.order) : null;
-  const forOrder = order && ["new", "assembling", "ready"].includes(order.status) ? { id: order.id, number: order.number, wishes: order.wishes } : null;
+  const forOrder = order && ["new", "assembling", "ready"].includes(order.status) ? { id: order.id, number: order.number, wishes: order.wishes, photos: order.samplePhotos } : null;
 
   const [shift, assortment, vitrine, methods, settings, approvers, recipes] = await Promise.all([
     getOpenShift(location.id),

@@ -1,7 +1,7 @@
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
 import { CONTACTS } from "@/lib/contacts";
-import { TIME_SLOTS, ASAP_SURCHARGE, SAME_DAY_CUTOFF_HOUR, MADE_TO_ORDER_LEAD_DAYS } from "@/lib/checkout";
+import { TIME_SLOTS, isSlotOver, ASAP_SURCHARGE, SAME_DAY_CUTOFF_HOUR, MADE_TO_ORDER_LEAD_DAYS } from "@/lib/checkout";
 
 type DeliveryFieldsProps = {
   isPickup: boolean;
@@ -124,15 +124,20 @@ export function DeliveryFields({
               // Надбавку за срочность показываем прямо на кнопке — чтобы
               // сумма в итоге не стала для клиента сюрпризом.
               const isAsap = slot.id === "asap";
+              const over = isSlotOver(slot.id, date);
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => onTimeSlotChange(slot.id)}
+                  disabled={over}
+                  title={over ? "На сегодня это время уже прошло" : undefined}
                   className={`rounded-full border px-3.5 py-1.5 font-body text-sm transition ${
-                    active
-                      ? "border-gold-500 bg-gold-500 text-white"
-                      : "border-lavender-200 bg-white text-ink/70 hover:border-gold-300"
+                    over
+                      ? "cursor-not-allowed border-lavender-100 bg-lavender-50 text-ink/30 line-through"
+                      : active
+                        ? "border-gold-500 bg-gold-500 text-white"
+                        : "border-lavender-200 bg-white text-ink/70 hover:border-gold-300"
                   }`}
                 >
                   {slot.label}

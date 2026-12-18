@@ -176,26 +176,6 @@ export function TelegramIcon({ className }: IconProps) {
 
 // ---------- Иконки категорий каталога ----------
 
-export function TulipIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M12 3c-2.5 1-3.5 3.4-2.2 6.2C8.2 8.6 6.5 9.4 6 11.5c2 .6 3.6.1 4.7-1 .2 1.7 1 2.9 1.3 3.5.3-.6 1.1-1.8 1.3-3.5 1.1 1.1 2.7 1.6 4.7 1-.5-2.1-2.2-2.9-3.8-2.3C15.5 6.4 14.5 4 12 3z" />
-      <path d="M12 14v7" />
-      <path d="M12 18c-1.5 0-2.5.7-3 2" />
-      <path d="M12 16.5c1.4 0 2.4.6 3 2" />
-    </svg>
-  );
-}
-
 export function BouquetIcon({ className }: IconProps) {
   return (
     <svg
@@ -213,45 +193,6 @@ export function BouquetIcon({ className }: IconProps) {
       <circle cx="12" cy="10.5" r="2.4" />
       <path d="M9 9.3L7 20M14.5 8.3L16 20M12 12.8V20" />
       <path d="M6.5 20h11" />
-    </svg>
-  );
-}
-
-export function RingIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="14.5" r="6" />
-      <path d="M9.5 8.5L12 3l2.5 5.5" />
-      <path d="M12 3l1.6 3.6h-3.2z" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-export function SubscriptionIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M4 12a8 8 0 0 1 13.7-5.7L20 8" />
-      <path d="M20 4v4h-4" />
-      <path d="M20 12a8 8 0 0 1-13.7 5.7L4 16" />
-      <path d="M4 20v-4h4" />
     </svg>
   );
 }

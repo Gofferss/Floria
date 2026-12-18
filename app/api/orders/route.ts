@@ -17,6 +17,7 @@ import {
   TIME_SLOTS,
   calcDeliveryPrice,
   earliestDeliveryDate,
+  isSlotOver,
   MADE_TO_ORDER_LEAD_DAYS,
   SAME_DAY_CUTOFF_HOUR,
   type CheckoutPayload,
@@ -214,6 +215,14 @@ export async function POST(request: Request) {
           ? `Букет «под заказ» собирается минимум за ${MADE_TO_ORDER_LEAD_DAYS} дня — выберите дату с ${earliest}`
           : `Заказы на сегодня принимаем до ${SAME_DAY_CUTOFF_HOUR}:00 — выберите дату с ${earliest} или позвоните нам`,
       },
+      { status: 400 }
+    );
+  }
+
+  // Форма могла провисеть открытой с утра, а время — пройти.
+  if (isSlotOver(payload.deliveryTimeSlot, payload.deliveryDate)) {
+    return NextResponse.json(
+      { error: "Выбранное время на сегодня уже прошло — выберите другое или позвоните нам" },
       { status: 400 }
     );
   }
@@ -485,20 +494,9 @@ export async function POST(request: Request) {
     isPickup: payload.isPickup,
   });
 
-  // ================================================================
-  // Студии сообщаем НЕ здесь, а после оплаты — см. lib/payments/confirm.ts.
-  //
-  // При обязательной онлайн-оплате неоплаченный заказ это не задача
-  // флористу, а брошенная корзина: человек дошёл до формы и передумал.
-  // Сообщать о таких — значит за неделю приучить не читать уведомления,
-  // а потом пропустить настоящий заказ среди них.
-  //
-  // Сам заказ при этом в базе есть и виден в админке: если человек
-  // передумал на полпути и позвонил, его найдут по номеру.
-  //
-  // Полный состав с адресом и открыткой уходит в том же сообщении об
-  // оплате — собран здесь, чтобы не тянуть заново из базы.
-  // ================================================================
+  // Состав, адрес и открытка для сообщения студии. Сохраняем в заказ: если
+  // сейчас сообщение не дойдёт, досылка и подтверждение оплаты возьмут их
+  // отсюда, а не соберут заново.
   const detailsForStaff =
     `Получатель: ${escapeTelegramHtml(recipientName)}, ${escapeTelegramHtml(recipientPhone)}\n` +
     `${payload.isPickup ? "🏪 <b>САМОВЫВОЗ</b>" : "🚚 Доставка"}: ${escapeTelegramHtml(payload.deliveryDate)}, ${escapeTelegramHtml(deliveryTimeLabel)}\n` +

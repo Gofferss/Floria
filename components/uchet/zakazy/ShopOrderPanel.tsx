@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { recordSale } from "@/lib/uchet/pos-actions";
-import { cancelShopOrder, setShopOrderStatus } from "@/lib/uchet/shop-order-actions";
+import { addShopOrderPhotos, cancelShopOrder, setShopOrderStatus } from "@/lib/uchet/shop-order-actions";
+import { channelLabel, contactLink } from "@/lib/uchet/order-contact";
 import type { PaymentMethodOption } from "@/lib/uchet/pos-queries";
 import type { WorkOrder } from "@/lib/uchet/order-queries";
 import { formatMoney } from "@/lib/uchet/format";
@@ -15,6 +15,7 @@ import { CloseButton, Dialog, Panel } from "@/components/uchet/Overlay";
 import { PaySheet } from "@/components/uchet/kassa/PaySheet";
 import { AmountDialog } from "@/components/uchet/kassa/KassaDialogs";
 import { ShopOrderForm } from "@/components/uchet/zakazy/ShopOrderForm";
+import { OrderPhotos } from "@/components/uchet/zakazy/OrderPhotos";
 
 const STATUS_LABEL: Record<string, string> = {
   new: "Новый",
@@ -24,8 +25,6 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Выдан",
   cancelled: "Отменён",
 };
-
-const CHANNEL_LABEL: Record<string, string> = { shop: "в зале", phone: "по телефону", messenger: "из мессенджера", other: "" };
 
 function timeLabel(o: WorkOrder): string {
   if (o.timeFrom && o.timeTo) return `${o.timeFrom}–${o.timeTo}`;
@@ -64,6 +63,7 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
   // Выданный заказ с недоплатой — это долг: оплату по нему принимать можно.
   const canPay = rest > 0 && o.status !== "cancelled";
   const debt = rest > 0 && o.status === "completed";
+  const replyHref = contactLink(o.channel, o.contact);
   const assembleHref = `/uchet/kassa?mode=assembly&order=${o.id}`;
 
   async function step(to: "assembling" | "ready" | "delivering" | "completed") {
@@ -117,6 +117,14 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
     router.refresh();
   }
 
+  async function addPhotos(urls: string[]) {
+    setError(null);
+    const r = await addShopOrderPhotos(o.id, urls).catch(() => ({ success: false as const, error: "Нет связи — фото не добавлены" }));
+    if (!r.success) return setError(r.error);
+    toast({ tone: "ok", text: `${o.number}: фото добавлено` });
+    router.refresh();
+  }
+
   // Следующий шаг одной кнопкой; сборка — в кассе, чтобы списать состав.
   const actions: React.ReactNode[] = [];
   if (o.status === "new" || o.status === "assembling") {
@@ -158,7 +166,7 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
           </h2>
           <p className="mt-0.5 text-sm text-zinc-500">
             {new Date(`${o.date}T12:00:00Z`).toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "short" })} ·{" "}
-            {o.isPickup ? "самовывоз" : "доставка"} · заказ {CHANNEL_LABEL[o.channel] ?? ""}
+            {o.isPickup ? "самовывоз" : "доставка"}
           </p>
         </div>
         <CloseButton onClose={onClose} />
@@ -188,6 +196,22 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
         </div>
 
         <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2 text-sm">
+          <dt className="text-zinc-500">Откуда</dt>
+          <dd className="min-w-0 break-words">
+            {channelLabel(o.channel)}
+            {o.contact && (
+              <>
+                {" · "}
+                {replyHref ? (
+                  <a href={replyHref} target={replyHref.startsWith("http") ? "_blank" : undefined} rel="noreferrer" className="font-semibold text-lavender-700 underline underline-offset-2">
+                    {o.contact}
+                  </a>
+                ) : (
+                  o.contact
+                )}
+              </>
+            )}
+          </dd>
           <dt className="text-zinc-500">Получатель</dt>
           <dd>
             {o.recipientName}
@@ -200,14 +224,19 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
               </>
             )}
           </dd>
-          {!o.isRecipientSelf && o.customerPhone && (
+          {!o.isRecipientSelf && (o.customerPhone || o.customerName !== "—") && (
             <>
               <dt className="text-zinc-500">Заказчик</dt>
               <dd>
-                {o.customerName} ·{" "}
-                <a href={`tel:${o.customerPhone}`} className="font-semibold text-lavender-700 underline underline-offset-2">
-                  {o.customerPhone}
-                </a>
+                {o.customerName}
+                {o.customerPhone && (
+                  <>
+                    {" · "}
+                    <a href={`tel:${o.customerPhone}`} className="font-semibold text-lavender-700 underline underline-offset-2">
+                      {o.customerPhone}
+                    </a>
+                  </>
+                )}
               </dd>
             </>
           )}
@@ -246,14 +275,17 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
           )}
         </dl>
 
+        {(o.samplePhotos.length > 0 || !closed) && (
+          <section>
+            <h3 className={`${ui.label} mb-2`}>Фото к заказу</h3>
+            <OrderPhotos urls={o.samplePhotos} onAdd={closed ? undefined : addPhotos} />
+          </section>
+        )}
         {o.photos.length > 0 && (
-          <div className="grid grid-cols-4 gap-2">
-            {o.photos.map((u) => (
-              <span key={u} className="relative aspect-square overflow-hidden rounded-xl bg-zinc-100">
-                <Image src={u} alt="" fill sizes="100px" className="object-cover" />
-              </span>
-            ))}
-          </div>
+          <section>
+            <h3 className={`${ui.label} mb-2`}>Собранный букет</h3>
+            <OrderPhotos urls={o.photos} />
+          </section>
         )}
 
         {o.status !== "cancelled" && (

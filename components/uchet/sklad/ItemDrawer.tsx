@@ -161,7 +161,7 @@ export function ItemDrawer({ row, groups, reasons, withCosts, isTraining, onClos
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={row.title}>
+    <div className="fixed inset-0 z-40 flex justify-end" style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} role="dialog" aria-modal="true" aria-label={row.title}>
       <button type="button" aria-label="Закрыть" onClick={onClose} className="absolute inset-0 bg-zinc-900/20" />
 
       <aside className="relative flex h-full w-full max-w-[440px] flex-col bg-white shadow-2xl">

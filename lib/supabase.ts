@@ -13,7 +13,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 /**
  * Публичный клиент (anon-ключ). Безопасен для использования в клиентских
- * компонентах — доступ ограничен RLS-политиками (см. floria_schema.sql, Шаг 1).
+ * компонентах — доступ ограничен RLS-политиками (см. migrations/001_setup_full_db.sql).
  */
 export const supabase: SupabaseClient = createClient(
   supabaseUrl ?? "",

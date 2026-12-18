@@ -36,7 +36,7 @@ type Props = {
   addRecipeId: string | null;
   recipes: KassaRecipe[];
   /** Сборка к заказу магазина, а не на витрину. */
-  forOrder: { id: string; number: string; wishes: string | null } | null;
+  forOrder: { id: string; number: string; wishes: string | null; photos: string[] } | null;
   shiftOpen: boolean;
   items: KassaItem[];
   groups: KassaGroup[];

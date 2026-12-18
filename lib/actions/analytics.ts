@@ -3,6 +3,7 @@
 import { requireStaffAction } from "@/lib/auth/server";
 import { canUseSiteAdmin } from "@/lib/auth/roles";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { studioNow } from "@/lib/checkout";
 
 async function requireStaff() {
   return requireStaffAction(canUseSiteAdmin);
@@ -36,6 +37,11 @@ function topBy(events: { event_type: string; target: string }[], type: EventType
     .map(([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count)
     .slice(0, limit);
+}
+
+/** День события по времени студии: после полуночи в Симферополе в UTC ещё вчера. */
+function studioDay(at: Date): string {
+  return studioNow(at).toISOString().slice(0, 10);
 }
 
 /**
@@ -74,11 +80,11 @@ export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
 
   const dayBuckets = new Map<string, DailyBreakdown>();
   for (let i = 13; i >= 0; i--) {
-    const key = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const key = studioDay(new Date(Date.now() - i * 24 * 60 * 60 * 1000));
     dayBuckets.set(key, emptyDaily(key));
   }
   for (const e of events) {
-    const key = String(e.created_at).slice(0, 10);
+    const key = studioDay(new Date(e.created_at));
     const bucket = dayBuckets.get(key);
     if (bucket && (EVENT_TYPES as readonly string[]).includes(e.event_type)) {
       bucket[e.event_type as EventType]++;

@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaffUser } from "@/lib/auth/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { AVAILABILITY_MODE_LABELS, type AvailabilityMode } from "@/lib/products";
 import { ArrowRightIcon, EditIcon } from "@/components/ui/Icons";
 import { ToggleActiveButton } from "@/components/admin/catalog/ToggleActiveButton";
+import { AvailabilityToggle } from "@/components/admin/catalog/AvailabilityToggle";
+import { CatalogEditLink, RestoreCatalogPlace } from "@/components/admin/catalog/CatalogPlace";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { deleteProduct } from "@/lib/actions/catalog";
 import { isInSeason, seasonSummary } from "@/lib/season";
@@ -26,8 +27,6 @@ type AdminProductRow = {
   season_months: number[] | null;
   nickname: string | null;
   images: string[] | null;
-  /** seed:/admin: — заведён у нас; всё остальное приходит из Posiflora. */
-  posiflora_product_id: string | null;
   product_categories: { name: string; slug: string } | { name: string; slug: string }[] | null;
 };
 
@@ -91,7 +90,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
 
   const { data, error } = await getSupabaseAdmin()
     .from("products")
-    .select("id, name, slug, price, is_active, availability_mode, season_months, nickname, images, posiflora_product_id, product_categories ( name, slug )")
+    .select("id, name, slug, price, is_active, availability_mode, season_months, nickname, images, product_categories ( name, slug )")
     .order("created_at", { ascending: false });
 
   if (error) console.error("[AdminCatalogListPage]", error.message);
@@ -125,6 +124,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <RestoreCatalogPlace />
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-display text-xs font-semibold uppercase tracking-widest text-gold-600">
@@ -191,7 +191,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
         <div className="rounded-3xl border border-dashed border-lavender-200 px-6 py-20 text-center">
           <p className="font-display text-lg font-semibold text-ink">Пока нет ни одного товара</p>
           <p className="mt-1 max-w-sm mx-auto font-body text-sm text-ink/50">
-            Нажмите «Добавить букет», чтобы создать первую карточку вручную, или дождитесь синка с Posiflora.
+            Нажмите «Добавить букет», чтобы создать первую карточку.
           </p>
         </div>
       ) : products.length === 0 ? (
@@ -207,32 +207,33 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
             <table className="w-full min-w-[720px] text-left">
               <thead>
                 <tr className="border-b border-lavender-100 bg-lavender-50/60">
-                  <th className="px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50">
+                  <th className="px-3 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50 lg:px-5">
                     Название
                   </th>
-                  <th className="px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50">
+                  <th className="hidden px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50 lg:table-cell">
                     Категория
                   </th>
-                  <th className="px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50">
+                  <th className="px-3 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50 lg:px-5">
                     Цена
                   </th>
-                  <th className="px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50">
+                  <th className="px-3 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50 lg:px-5">
                     Наличие
                   </th>
-                  <th className="px-5 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50">
+                  <th className="px-3 py-3.5 font-display text-xs font-semibold uppercase tracking-wide text-ink/50 lg:px-5">
                     Статус
                   </th>
-                  <th className="px-5 py-3.5" />
+                  <th className="px-3 py-3.5 lg:px-5" />
                 </tr>
               </thead>
               <tbody>
                 {products.map((product) => (
                   <tr
                     key={product.id}
+                    id={`product-${product.id}`}
                     className="border-b border-lavender-50 transition last:border-0 hover:bg-lavender-50/50"
                   >
-                    <td className="px-5 py-4">
-                      <Link href={`/admin/catalog/${product.id}/edit`} className="group flex items-center gap-3">
+                    <td className="px-3 py-4 lg:px-5">
+                      <CatalogEditLink productId={product.id} className="group flex items-center gap-3">
                         {/* Миниатюра — чтобы узнавать букет глазами, а не по названию. */}
                         <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-lavender-50 ring-1 ring-lavender-100">
                           {product.images?.[0] && (
@@ -245,59 +246,56 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
                             {product.name}
                           </span>
                           {product.nickname && <span className="block font-body text-xs text-ink/55">«{product.nickname}»</span>}
-                          <span className="mt-0.5 block font-body text-xs text-ink/40">/catalog/{product.slug}</span>
+                          {/* На планшете столбцу «Категория» не хватает места, а кнопки справа нужны на экране. */}
+                          <span className="mt-0.5 block font-body text-xs text-ink/50 lg:hidden">{categoryName(product)}</span>
+                          <span className="mt-0.5 hidden font-body text-xs text-ink/40 lg:block">/catalog/{product.slug}</span>
                         </span>
-                      </Link>
+                      </CatalogEditLink>
                     </td>
-                    <td className="px-5 py-4 font-body text-sm text-ink/60">{categoryName(product)}</td>
-                    <td className="px-5 py-4 font-body text-sm text-ink/60">{currency.format(product.price)}</td>
-                    <td className="px-5 py-4">
-                      <span className="inline-flex items-center rounded-full bg-lavender-100 px-3 py-1 font-body text-xs font-medium text-ink/70">
-                        {AVAILABILITY_MODE_LABELS[(product.availability_mode as AvailabilityMode) ?? "in_stock"]}
-                      </span>
+                    <td className="hidden px-5 py-4 font-body text-sm text-ink/60 lg:table-cell">{categoryName(product)}</td>
+                    <td className="whitespace-nowrap px-3 py-4 font-body text-sm text-ink/60 lg:px-5">{currency.format(product.price)}</td>
+                    <td className="px-3 py-4 lg:px-5">
+                      <AvailabilityToggle
+                        productId={product.id}
+                        productName={product.name}
+                        mode={product.availability_mode === "made_to_order" ? "made_to_order" : "in_stock"}
+                      />
                       {product.season_months && (
                         <span className="mt-1 block font-body text-xs text-ink/50">{seasonSummary(product.season_months)}</span>
                       )}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-3 py-4 lg:px-5">
                       {product.is_active && !isInSeason(product.season_months) ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-500/10 px-3 py-1 font-body text-xs font-medium text-gold-700">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gold-500/10 px-3 py-1 font-body text-xs font-medium text-gold-700">
                           <span className="h-1.5 w-1.5 rounded-full bg-gold-500" aria-hidden="true" />
                           Не сезон
                         </span>
                       ) : product.is_active ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 font-body text-xs font-medium text-green-700">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-green-50 px-3 py-1 font-body text-xs font-medium text-green-700">
                           <span className="h-1.5 w-1.5 rounded-full bg-green-500" aria-hidden="true" />
                           В каталоге
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender-100 px-3 py-1 font-body text-xs font-medium text-ink/60">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-lavender-100 px-3 py-1 font-body text-xs font-medium text-ink/60">
                           <span className="h-1.5 w-1.5 rounded-full bg-ink/30" aria-hidden="true" />
                           Скрыт
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-3 py-4 lg:px-5">
                       <div className="flex items-center justify-end gap-1">
                         <ToggleActiveButton productId={product.id} isActive={product.is_active} />
-                        <Link
-                          href={`/admin/catalog/${product.id}/edit`}
+                        <CatalogEditLink
+                          productId={product.id}
                           aria-label="Редактировать товар"
                           className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink/40 transition hover:bg-lavender-100 hover:text-gold-600"
                         >
                           <EditIcon className="h-4 w-4" />
-                        </Link>
+                        </CatalogEditLink>
                         <DeleteButton
                           iconOnly
                           what={`товар «${product.name}»`}
-                          consequence={
-                            // Товар из Posiflora синхронизация заведёт заново на
-                            // следующем прогоне — предупреждаем, чтобы человек не
-                            // удивлялся его возвращению и выбрал «Скрыть».
-                            String(product.posiflora_product_id ?? "").match(/^(seed|admin):/)
-                              ? "История заказов сохранится: в ней остаются название и цена на момент покупки."
-                              : "Этот товар приходит из Посифлоры — синхронизация заведёт его заново. Чтобы убрать насовсем, лучше скрыть."
-                          }
+                          consequence="История заказов сохранится: в ней остаются название и цена на момент покупки."
                           action={deleteProduct.bind(null, product.id)}
                         />
                       </div>

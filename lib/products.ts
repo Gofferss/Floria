@@ -62,11 +62,6 @@ export function parsePricingMode(value: string | null | undefined): PricingMode 
   return value === "per_stem" ? "per_stem" : "bouquet";
 }
 
-/** Подпись к цене: «450 ₽/шт» против просто «4 200 ₽». */
-export function pricingSuffix(mode: PricingMode): string {
-  return mode === "per_stem" ? " / шт" : "";
-}
-
 /** Запасной размер для товаров, у которых в attributes нет ни одного */
 const FALLBACK_SIZE: ProductSize = { id: "std", label: "Стандарт", priceModifier: 0 };
 
@@ -253,31 +248,6 @@ export async function getRelatedProducts(product: Product, limit = 3): Promise<P
 
   const sameCategory = await getProductsByCategory(product.categorySlug);
   return sameCategory.filter((p) => p.id !== product.id).slice(0, limit);
-}
-
-/**
- * Выборка по списку слагов с сохранением порядка, заданного в списке
- * (а не порядка в БД) — используется для кросс-сейла в статьях блога.
- * Отсутствующие слаги молча отбрасываются.
- */
-export async function getProductsBySlugs(slugs: string[]): Promise<Product[]> {
-  if (slugs.length === 0) return [];
-
-  const { data, error } = await supabase
-    .from("products")
-    .select(PRODUCT_SELECT)
-    .in("slug", slugs)
-    .eq("is_active", true)
-    .or(inSeasonFilter());
-
-  if (handleError("getProductsBySlugs", error) || !data) return [];
-
-  const bySlug = new Map(
-    (data as unknown as ProductRow[]).map((row) => [row.slug, mapRow(row)])
-  );
-  return slugs
-    .map((slug) => bySlug.get(slug))
-    .filter((p): p is Product => p !== undefined);
 }
 
 /** Минимальная и максимальная цена в каталоге — для плейсхолдеров фильтра */

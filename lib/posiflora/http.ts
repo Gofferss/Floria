@@ -24,11 +24,6 @@ function apiKey(): string | null {
   return key ? key : null;
 }
 
-/** Каким способом входим — для журнала и проверок, без самого ключа. */
-export function posifloraAuthMode(): "api-key" | "password" {
-  return apiKey() ? "api-key" : "password";
-}
-
 async function authHeaders(): Promise<Record<string, string>> {
   const key = apiKey();
   if (key) return { "X-Api-Key": key };

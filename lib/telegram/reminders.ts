@@ -196,10 +196,6 @@ export async function setSession(
   if (error) console.error("[setSession]", error.message);
 }
 
-export async function clearSession(chatId: number): Promise<void> {
-  await setSession(chatId, "idle", {});
-}
-
 // ---------- Для cron-эндпоинта рассылки напоминаний ----------
 
 export type DueReminder = BotReminder & { occurrence: Date; daysUntilEvent: number };

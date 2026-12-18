@@ -7,10 +7,12 @@ import type { PaymentMethodOption } from "@/lib/uchet/pos-queries";
 import type { WorkOrder } from "@/lib/uchet/order-queries";
 import { formatMoney } from "@/lib/uchet/format";
 import { formatRussianPhoneInput, toE164RussianPhone } from "@/lib/phone-mask";
+import { channelLabel, ORDER_CHANNELS, phoneFromContact, type OrderChannel } from "@/lib/uchet/order-contact";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
 import { CloseButton, Panel } from "@/components/uchet/Overlay";
 import { AddressInput } from "@/components/uchet/zakazy/AddressInput";
+import { OrderPhotos } from "@/components/uchet/zakazy/OrderPhotos";
 
 // ================================================================
 // Заказ магазина: новый и правка. Порядок полей — как идёт разговор с
@@ -18,11 +20,13 @@ import { AddressInput } from "@/components/uchet/zakazy/AddressInput";
 // Обязательно немногое: дата, сумма, телефон, адрес для доставки.
 // ================================================================
 
-const CHANNELS: { key: ShopOrderFields["channel"]; label: string }[] = [
-  { key: "shop", label: "В зале" },
-  { key: "phone", label: "По телефону" },
-  { key: "messenger", label: "Мессенджер" },
-];
+/** Что вписать в «Где ответить» — подсказка под выбранный канал. */
+const CONTACT_HINT: Partial<Record<OrderChannel, string>> = {
+  telegram: "@ник, ссылка t.me/… или телефон",
+  whatsapp: "Телефон",
+  max: "Ссылка на профиль или телефон",
+  vk: "vk.com/… или ник",
+};
 
 const SLOTS: { label: string; from: string; to: string }[] = [
   { label: "в течение дня", from: "", to: "" },
@@ -64,7 +68,10 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
   const toast = useToast();
   const editing = !!order;
 
-  const [channel, setChannel] = useState<ShopOrderFields["channel"]>((order?.channel as ShopOrderFields["channel"]) ?? "phone");
+  const [channel, setChannel] = useState<OrderChannel>((order?.channel as OrderChannel) ?? "phone");
+  const [contact, setContact] = useState(order?.contact ?? "");
+  const [photos, setPhotos] = useState<string[]>(order?.samplePhotos ?? []);
+  const [uploading, setUploading] = useState(false);
   const [date, setDate] = useState(order?.date ?? day(1));
   const [timeFrom, setTimeFrom] = useState(order?.timeFrom ?? "");
   const [timeTo, setTimeTo] = useState(order?.timeTo ?? "");
@@ -88,15 +95,23 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
   const [ids] = useState(() => ({ order: crypto.randomUUID(), sale: crypto.randomUUID() }));
 
   const totalN = Number(total.replace(/\s/g, "") || "0");
+  // Звонок и зал: отвечать по телефону ниже, отдельное поле ни к чему.
+  const showContact = (channel !== "shop" && channel !== "phone") || contact !== "";
+  // Старый канал «Мессенджер» — только у заказа, где он уже стоит.
+  const channels = order?.channel === "messenger" ? [...ORDER_CHANNELS, { key: "messenger" as const, label: channelLabel("messenger") }] : ORDER_CHANNELS;
   const prepayAmount = prepay === "full" ? totalN : prepay === "part" ? Number(part.replace(/\s/g, "") || "0") : 0;
 
   async function submit() {
     setError(null);
-    const cPhone = customerPhone ? toE164RussianPhone(customerPhone) : null;
+    // В «Где ответить» записали телефон, а поле заказчика пустое — это он и есть.
+    const cPhone = customerPhone ? toE164RussianPhone(customerPhone) : phoneFromContact(contact);
     const rPhone = !self && recipientPhone ? toE164RussianPhone(recipientPhone) : null;
     if (customerPhone && !cPhone) return setError("Телефон заказчика — 10 цифр после +7");
     if (!self && recipientPhone && !rPhone) return setError("Телефон получателя — 10 цифр после +7");
-    if (!cPhone && !rPhone) return setError("Нужен хотя бы один телефон");
+    if (!cPhone && !rPhone) {
+      if (!isPickup) return setError("Для доставки нужен телефон — заказчика или получателя");
+      if (!contact.trim()) return setError("Нужен телефон или ссылка на профиль клиента");
+    }
     if (!isPickup && !address.trim()) return setError("Укажите адрес или выберите самовывоз");
     if (!total || totalN <= 0) return setError("Укажите сумму заказа");
     if (prepay === "part" && (prepayAmount <= 0 || prepayAmount >= totalN)) return setError("Часть предоплаты — больше нуля и меньше суммы заказа");
@@ -104,6 +119,8 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
 
     const fields: ShopOrderFields = {
       channel,
+      contact: contact.trim(),
+      photoUrls: photos,
       customerName: customerName.trim(),
       customerPhone: cPhone ?? "",
       recipientName: self ? customerName.trim() : recipientName.trim(),
@@ -158,12 +175,32 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
       </div>
 
       <div className="space-y-5 p-5">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Откуда заказ">
-          {CHANNELS.map((c) => (
-            <button key={c.key} type="button" onClick={() => setChannel(c.key)} aria-pressed={channel === c.key} className={`${ui.chip} ${channel === c.key ? ui.chipOn : ui.chipOff}`}>
-              {c.label}
-            </button>
-          ))}
+        <div>
+          <p className={ui.label}>Откуда заказ</p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Откуда заказ">
+            {channels.map((c) => (
+              <button key={c.key} type="button" onClick={() => setChannel(c.key)} aria-pressed={channel === c.key} className={`${ui.chip} ${channel === c.key ? ui.chipOn : ui.chipOff}`}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+          {showContact && (
+            <div className="mt-3">
+              <Field id="order-contact" label="Где ответить">
+                <input
+                  id="order-contact"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  maxLength={300}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className={ui.field}
+                  placeholder={CONTACT_HINT[channel] ?? "Ссылка на профиль или телефон"}
+                />
+              </Field>
+            </div>
+          )}
         </div>
 
         <div>
@@ -247,6 +284,11 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
         <Field id="order-wishes" label="Что собрать">
           <textarea id="order-wishes" rows={2} value={wishes} onChange={(e) => setWishes(e.target.value)} className={ui.field} placeholder="В бюджет, нежные тона, без лилий" />
         </Field>
+        <div>
+          <p className={ui.label}>Фото к заказу</p>
+          <p className="mb-2 mt-1 text-xs text-zinc-500">Пример, который прислал клиент. Виден в заказе и при сборке.</p>
+          <OrderPhotos urls={photos} onAdd={(urls) => setPhotos((p) => [...p, ...urls])} onRemove={(url) => setPhotos((p) => p.filter((u) => u !== url))} onBusy={setUploading} />
+        </div>
         <Field id="order-card" label="Открытка">
           <textarea id="order-card" rows={2} value={card} onChange={(e) => setCard(e.target.value)} className={ui.field} placeholder="Текст, если нужна" />
         </Field>
@@ -328,8 +370,8 @@ export function ShopOrderForm({ order, methods, shiftOpen, onClose }: Props) {
         )}
 
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-        <button type="button" disabled={busy || (!editing && prepay !== "none" && !shiftOpen)} onClick={submit} className={`${ui.btnPrimary} min-h-[52px] w-full text-base`}>
-          {busy ? "Сохраняем…" : editing ? "Сохранить" : "Оформить заказ"}
+        <button type="button" disabled={busy || uploading || (!editing && prepay !== "none" && !shiftOpen)} onClick={submit} className={`${ui.btnPrimary} min-h-[52px] w-full text-base`}>
+          {busy ? "Сохраняем…" : uploading ? "Грузим фото…" : editing ? "Сохранить" : "Оформить заказ"}
         </button>
       </div>
     </Panel>

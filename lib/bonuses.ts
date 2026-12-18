@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { isVtbSandbox } from "@/lib/payments/vtb";
+import { notifyStaffTelegram } from "@/lib/n8n";
+import { escapeTelegramHtml } from "@/lib/telegram/bot";
 
 // ================================================================
 // Бонусы на стороне сайта — после перехода на бонусы Учёта (миграция 033,
@@ -11,7 +13,8 @@ import { isVtbSandbox } from "@/lib/payments/vtb";
 //   * синхронизация с Posiflora больше не пишет bonus_balance
 //     (lib/customer-sync.ts спрашивает bonusesInUchet);
 //   * оплата заказа сайта списывает потраченные бонусы и начисляет новые
-//     (applySiteOrderBonuses из lib/payments/confirm.ts);
+//     (settleSiteOrderBonuses — и при оплате онлайн, и при ручной отметке
+//     «оплачен» в админке);
 //   * отмена оплаченного заказа возвращает списанное и снимает
 //     начисленное (reverseSiteOrderBonuses из updateOrderStatus).
 // ================================================================
@@ -47,6 +50,9 @@ export async function uchetBonusBalanceByPhone(phone: string): Promise<number | 
   return data ? Number(data.bonus_balance) || 0 : null;
 }
 
+/** paidVia: bank — подтвердил шлюз ВТБ, manual — сотрудник отметил наличные или перевод. */
+type PaidSiteOrder = { id: string; number: string; customerId: string | null; bonusUsed: number; total: number; paidVia: "bank" | "manual" };
+
 type Move = { customer: string; delta: number; kind: "earn" | "spend" | "reverse" | "return"; order: string; comment: string; clamp?: boolean };
 
 async function move(m: Move): Promise<number> {
@@ -67,12 +73,12 @@ async function move(m: Move): Promise<number> {
 /**
  * Заказ сайта оплачен: списать бонусы, которыми платили, и начислить
  * процент от оплаченного деньгами. Тестовая оплата ВТБ (песочница) бонусы
- * не двигает — денег за ней нет. Возвращает, сколько списали меньше, чем
+ * не двигает — денег за ней нет. Наличные и перевод — настоящие всегда. Возвращает, сколько списали меньше, чем
  * просили (клиент мог успеть потратить бонусы в другом заказе).
  */
-export async function applySiteOrderBonuses(order: { id: string; number: string; customerId: string | null; bonusUsed: number; total: number }): Promise<{ spent: number; earned: number; short: number }> {
+async function applySiteOrderBonuses(order: PaidSiteOrder): Promise<{ spent: number; earned: number; short: number }> {
   const none = { spent: 0, earned: 0, short: 0 };
-  if (!order.customerId || isVtbSandbox()) return none;
+  if (!order.customerId || (order.paidVia === "bank" && isVtbSandbox())) return none;
   const { on, percent } = await mode();
   if (!on) return none;
   const want = Math.max(0, Math.floor(order.bonusUsed));
@@ -80,6 +86,28 @@ export async function applySiteOrderBonuses(order: { id: string; number: string;
   const earn = Math.floor((Math.max(0, order.total) * percent) / 100);
   const earned = earn ? await move({ customer: order.customerId, delta: earn, kind: "earn", order: order.id, comment: `Заказ сайта ${order.number}` }) : 0;
   return { spent, earned, short: want - spent };
+}
+
+/**
+ * Провести бонусы оплаченного заказа. Не бросает: оплата уже записана, и
+ * сбой бонусов её не отменяет, — но студия узнаёт о нём в Telegram, чтобы
+ * поправить баланс руками. Вызывать один раз, сразу после перевода заказа
+ * в «оплачен».
+ */
+export async function settleSiteOrderBonuses(order: PaidSiteOrder): Promise<void> {
+  const number = escapeTelegramHtml(order.number);
+  try {
+    const b = await applySiteOrderBonuses(order);
+    if (b.short > 0) {
+      await notifyStaffTelegram(
+        `⚠️ Заказ ${number}: клиент платил бонусами ${b.short + b.spent}, а на балансе было только ${b.spent}. ` +
+          `Разница ${b.short} ₽ не покрыта — проверьте заказ.`
+      );
+    }
+  } catch (e) {
+    console.error(`[settleSiteOrderBonuses] заказ ${order.number}:`, e);
+    await notifyStaffTelegram(`⚠️ Заказ ${number} оплачен, но бонусы клиенту не записались. Поправьте баланс в «Клиентах».`);
+  }
 }
 
 /**

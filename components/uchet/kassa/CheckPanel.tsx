@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { formatMoney, formatQty } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
+import { OrderPhotos } from "@/components/uchet/zakazy/OrderPhotos";
 import {
   bouquetPrice,
   compositionPrice,
@@ -62,7 +63,7 @@ type Props = {
   onPay: () => void;
   onToVitrine: () => void;
   onCancelAssembly: () => void;
-  forOrder?: { number: string; wishes: string | null } | null;
+  forOrder?: { number: string; wishes: string | null; photos: string[] } | null;
 };
 
 function Stepper({ value, onMinus, onPlus, label }: { value: number; onMinus: () => void; onPlus: () => void; label: string }) {
@@ -105,10 +106,13 @@ export function CheckPanel(p: Props) {
         )}
         {assembly ? (
           p.forOrder ? (
-            <p className="text-sm text-zinc-600">
-              Собираете букет к заказу <span className="font-semibold text-zinc-900">{p.forOrder.number}</span>: цветы спишутся со склада сразу.
-              {p.forOrder.wishes && <span className="mt-1 block rounded-lg bg-lavender-50 px-2.5 py-1.5 text-zinc-800">«{p.forOrder.wishes}»</span>}
-            </p>
+            <div className="space-y-2 text-sm text-zinc-600">
+              <p>
+                Собираете букет к заказу <span className="font-semibold text-zinc-900">{p.forOrder.number}</span>: цветы спишутся со склада сразу.
+              </p>
+              {p.forOrder.wishes && <p className="rounded-lg bg-lavender-50 px-2.5 py-1.5 text-zinc-800">«{p.forOrder.wishes}»</p>}
+              {p.forOrder.photos.length > 0 && <OrderPhotos urls={p.forOrder.photos} />}
+            </div>
           ) : (
             <p className="text-sm text-zinc-600">Собираете букет на витрину: цветы спишутся со склада сразу, при продаже — уже ничего.</p>
           )

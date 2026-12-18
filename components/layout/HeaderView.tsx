@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -37,6 +37,10 @@ type HeaderViewProps = {
 
 export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
   const router = useRouter();
+  // В админке у верхнего края закреплено её собственное меню (AdminNav). Две
+  // закреплённые шапки ложились одна на другую, и от меню админки торчал
+  // только нижний край — поэтому шапка магазина там уезжает вместе со страницей.
+  const inAdmin = usePathname().startsWith("/admin");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,7 +55,7 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-lavender-100 bg-white/90 backdrop-blur">
+    <header className={`${inAdmin ? "relative" : "sticky top-0"} z-50 border-b border-lavender-100 bg-white/90 backdrop-blur`}>
       {/* grid вместо flex+justify-between: три чёткие колонки —
           логотип (auto) / навигация (1fr, центрируется) / поиск+иконки (auto) */}
       <div className="mx-auto grid h-20 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-6 px-4 sm:px-6 lg:px-8">

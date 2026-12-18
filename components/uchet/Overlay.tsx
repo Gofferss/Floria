@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 
 // ================================================================
-// Окна поверх экрана — три вида, как договорились в docs/uchet/ux.md:
+// Окна поверх экрана — как договорились в docs/uchet/ux.md:
 //   * Panel  — справа: посмотреть и сделать мелкое, не уходя со списка;
 //   * Sheet  — снизу на полэкрана: оплата, крупные кнопки под палец;
-//   * Dialog — по центру: короткий вопрос, цифры, PIN.
+//   * Dialog — по центру: короткий вопрос, цифры, PIN;
+//   * PhotoView — снимок на весь экран, закрывается касанием.
 // Закрываются по тёмному фону и Escape — кроме обязательных (dismissible
 // = false), например «кто работает» на общем планшете.
 // ================================================================
@@ -70,7 +72,14 @@ export function CloseButton({ onClose }: { onClose: () => void }) {
 export function Panel({ label, onClose, dismissible = true, children }: Props) {
   useEscape(onClose, dismissible);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={label}>
+    <div
+      className="fixed inset-0 z-40 flex justify-end"
+      // Полоска с часами айпада — см. AppShell.
+      style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+    >
       <Backdrop onClose={onClose} dismissible={dismissible} />
       <aside className="relative flex h-full w-full max-w-[460px] flex-col overflow-y-auto bg-white shadow-2xl">{children}</aside>
     </div>
@@ -98,6 +107,20 @@ export function Dialog({ label, onClose, dismissible = true, children }: Props) 
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={label}>
       <Backdrop onClose={onClose} dismissible={dismissible} />
       <div className="relative max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl">{children}</div>
+    </div>
+  );
+}
+
+export function PhotoView({ src, onClose }: { src: string; onClose: () => void }) {
+  useEscape(onClose, true);
+  return (
+    <div className="fixed inset-0 z-50 bg-zinc-950/90" role="dialog" aria-modal="true" aria-label="Фото">
+      <Image src={src} alt="" fill sizes="100vw" className="object-contain" />
+      <button type="button" aria-label="Закрыть фото" onClick={onClose} className="absolute inset-0 flex items-start justify-end p-4" style={{ paddingTop: "calc(1rem + env(safe-area-inset-top, 0px))" }}>
+        <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-lg text-white">
+          ✕
+        </span>
+      </button>
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { requireStaffAction } from "@/lib/auth/server";
 import { IMAGE_TYPE_ERROR, imageExtension } from "@/lib/image-upload";
 import { canUseSiteOrders } from "@/lib/auth/roles";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { reverseSiteOrderBonuses } from "@/lib/bonuses";
+import { reverseSiteOrderBonuses, settleSiteOrderBonuses } from "@/lib/bonuses";
+import { notifyStaffTelegram } from "@/lib/n8n";
+import { escapeTelegramHtml } from "@/lib/telegram/bot";
 import { refreshOrderWidget } from "@/lib/telegram/order-widget";
 
 // ================================================================
@@ -51,13 +53,16 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus): P
 
   // Отменили оплаченный заказ — бонусы Учёта назад: списанные вернуть,
   // начисленные снять. Если бонусы двигались, это есть в журнале; если нет —
-  // ничего не произойдёт. Сбой не откатывает отмену, но виден в логах.
+  // ничего не произойдёт. Сбой не откатывает отмену, но студия о нём узнаёт.
   if (status === "cancelled") {
+    let number = orderId;
     try {
       const { data: o } = await getSupabaseAdmin().from("orders").select("order_number").eq("id", orderId).maybeSingle();
-      await reverseSiteOrderBonuses(orderId, o?.order_number ?? orderId);
+      number = o?.order_number ?? orderId;
+      await reverseSiteOrderBonuses(orderId, number);
     } catch (e) {
       console.error("[updateOrderStatus] бонусы при отмене", e instanceof Error ? e.message : e);
+      await notifyStaffTelegram(`⚠️ Заказ ${escapeTelegramHtml(number)} отменён, но бонусы клиенту не вернулись. Поправьте баланс в «Клиентах».`);
     }
   }
 
@@ -280,8 +285,11 @@ export async function sendAssembledPhoto(orderId: string): Promise<ActionResult>
  * оплачивают по договорённости — и без отметки курьер видел бы «не оплачено»
  * и мог попросить деньги второй раз. Ставится только на неоплаченный заказ;
  * отличить от оплаты через банк можно по пустому payment_provider_id (его
- * пишет только шлюз). Бонусы Учёта здесь не двигаем — они начисляются при
- * оплате через сайт и в кассе.
+ * пишет только шлюз).
+ *
+ * Бонусы Учёта двигаются так же, как при оплате онлайн: списываются
+ * потраченные, начисляется процент. Поэтому такой заказ не надо ещё раз
+ * пробивать в кассе Учёта — бонусы начислились бы дважды.
  */
 export async function markOrderPaid(orderId: string, method: "cash" | "sbp"): Promise<ActionResult> {
   const staff = await requireStaff();
@@ -294,7 +302,7 @@ export async function markOrderPaid(orderId: string, method: "cash" | "sbp"): Pr
     .eq("id", orderId)
     .eq("payment_status", "pending")
     .neq("status", "cancelled")
-    .select("order_number");
+    .select("id, order_number, customer_id, bonus_used, total_amount");
   if (error) {
     console.error("[markOrderPaid]", error.message);
     return { success: false, error: "Не удалось отметить оплату — попробуйте ещё раз" };
@@ -303,6 +311,15 @@ export async function markOrderPaid(orderId: string, method: "cash" | "sbp"): Pr
     return { success: false, error: "Заказ уже оплачен или отменён — обновите страницу" };
   }
   console.log(`[markOrderPaid] заказ ${data[0].order_number}: оплата ${method} отмечена (${staff.fullName})`);
+
+  await settleSiteOrderBonuses({
+    id: data[0].id,
+    number: data[0].order_number,
+    customerId: data[0].customer_id,
+    bonusUsed: Number(data[0].bonus_used) || 0,
+    total: Number(data[0].total_amount) || 0,
+    paidVia: "manual",
+  });
 
   // Живая карточка у клиента — «оплачен».
   await refreshOrderWidget(orderId);

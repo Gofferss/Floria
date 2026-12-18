@@ -29,8 +29,12 @@ export type WorkOrder = {
   paidAmount: number;
   /** Что собрать — у заказов магазина. */
   wishes: string | null;
-  /** Откуда пришёл: site, shop, phone, messenger, other. */
+  /** Откуда пришёл: site или канал из lib/uchet/order-contact.ts. */
   channel: string;
+  /** Ссылка на профиль, ник или телефон клиента — у заказов магазина. */
+  contact: string | null;
+  /** Фото к заказу (пример от клиента) — у заказов магазина. Фото готового букета — в photos. */
+  samplePhotos: string[];
   isPickup: boolean;
   date: string;
   timeFrom: string | null;
@@ -141,6 +145,8 @@ function toWorkOrder(r: Row): WorkOrder {
     paidAmount: r.payment_status === "paid" ? total : 0,
     wishes: null,
     channel: "site",
+    contact: null,
+    samplePhotos: [],
     isPickup: r.is_pickup,
     date: r.delivery_date,
     timeFrom: r.delivery_time_from?.slice(0, 5) ?? null,
@@ -177,6 +183,8 @@ type ShopRow = {
   order_no: string;
   status: WorkOrderStatus;
   channel: string;
+  contact: string | null;
+  photo_urls: string[] | null;
   customer_name: string | null;
   customer_phone: string | null;
   recipient_name: string | null;
@@ -198,7 +206,7 @@ type ShopRow = {
 };
 
 const SHOP_SELECT =
-  "id, order_no, status, channel, customer_name, customer_phone, recipient_name, recipient_phone, is_pickup, delivery_address, " +
+  "id, order_no, status, channel, contact, photo_urls, customer_name, customer_phone, recipient_name, recipient_phone, is_pickup, delivery_address, " +
   "delivery_details, delivery_date, time_from, time_to, card_text, wishes, courier_comment, total, closed_at, cancel_reason, " +
   "pos_bouquets(title, photo_urls, status), pos_sale_lines(amount, pos_sales(status))";
 
@@ -219,6 +227,8 @@ function toShopOrder(r: ShopRow): WorkOrder {
     paidAmount,
     wishes: r.wishes,
     channel: r.channel,
+    contact: r.contact,
+    samplePhotos: r.photo_urls ?? [],
     isPickup: r.is_pickup,
     date: r.delivery_date,
     timeFrom: r.time_from?.slice(0, 5) ?? null,
@@ -306,30 +316,6 @@ export async function getShopOrder(id: string): Promise<WorkOrder | null> {
   const { data, error } = await getSupabaseAdmin().from("pos_orders").select(SHOP_SELECT).eq("id", id).maybeSingle();
   if (error) throw new Error(`Заказ: ${error.message}`);
   return data ? (await withTelegram([toShopOrder(data as unknown as ShopRow)]))[0] : null;
-}
-
-/**
- * Доставки курьеру. С сайта — только оплаченные, пока на сайте есть
- * онлайн-оплата: брошенную корзину не везут. Без онлайн-оплаты оплату
- * согласуют по телефону — везут все. Из магазина — все: остаток курьер
- * может взять при получении.
- */
-export async function listDeliveries(days: string[], locationId: string): Promise<WorkOrder[]> {
-  const admin = getSupabaseAdmin();
-  let siteQuery = admin.from("orders").select(SELECT).eq("is_pickup", false).in("status", ACTIVE).in("delivery_date", days);
-  if (onlinePaymentEnabled()) siteQuery = siteQuery.eq("payment_status", "paid");
-  const [site, shop] = await Promise.all([
-    siteQuery,
-    admin.from("pos_orders").select(SHOP_SELECT).eq("location_id", locationId).eq("is_pickup", false).in("status", ACTIVE).in("delivery_date", days),
-  ]);
-  if (site.error) throw new Error(`Доставки: ${site.error.message}`);
-  if (shop.error) throw new Error(`Доставки: ${shop.error.message}`);
-  return (
-    await withTelegram([
-      ...((site.data ?? []) as unknown as Row[]).map(toWorkOrder),
-      ...((shop.data ?? []) as unknown as ShopRow[]).map(toShopOrder),
-    ])
-  ).sort(byTime);
 }
 
 // ---------------------------------------------------------------

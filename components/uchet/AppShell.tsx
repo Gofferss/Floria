@@ -124,7 +124,14 @@ export function AppShell({ renderedAt, staffName, isOwner, isCourier, isTraining
     // Уведомления — на весь экран, не только на содержимое: шапка (досылка
     // продаж без связи) тоже сообщает о результате.
     <ToastProvider>
-      <div className="flex h-dvh overflow-hidden bg-zinc-100 font-body text-zinc-900">
+      {/* Открытый с экрана «Домой» учёт занимает и полоску с часами айпада.
+          Отступаем на её высоту и красим в цвет рельса: белые часы видны, а
+          шапка стоит ровно под ними. В браузере отступ нулевой. */}
+      <div
+        data-app
+        className="flex h-dvh overflow-hidden bg-plum-950 font-body text-zinc-900"
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+      >
         {/* Рельс — на планшете и компьютере. */}
         <nav aria-label="Разделы" className="hidden w-[84px] shrink-0 flex-col bg-plum-950 py-3 md:flex">
           <Link href="/uchet" className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-gold-400 font-display text-sm font-bold text-plum-950" title="Флория Учёт">
@@ -148,7 +155,7 @@ export function AppShell({ renderedAt, staffName, isOwner, isCourier, isTraining
           </Link>
         </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col bg-zinc-100">
           <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <span className="truncate font-display text-base font-semibold text-zinc-900">

@@ -270,6 +270,34 @@ export async function toggleProductActive(id: string, isActive: boolean): Promis
 }
 
 /**
+ * Наличие прямо из списка. Заодно выключает «определять автоматически по
+ * составу»: человек решил сам, и расчёт по складу не должен это перебить.
+ * Состав для проверки остаётся в карточке — автоматику можно вернуть.
+ */
+export async function setProductAvailability(id: string, mode: AvailabilityMode): Promise<ActionResult<null>> {
+  await requireStaff();
+  if (mode !== "in_stock" && mode !== "made_to_order") return { success: false, error: "Неизвестное наличие" };
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("products")
+    .update({ availability_mode: mode, availability_source: "manual" })
+    .eq("id", id)
+    .select("slug")
+    .maybeSingle();
+
+  if (error) {
+    console.error("[setProductAvailability]", error.message);
+    return { success: false, error: "Не удалось изменить наличие" };
+  }
+  if (!data) return { success: false, error: "Букет не найден — возможно, его удалили" };
+
+  revalidatePath("/admin/catalog");
+  revalidatePath("/catalog");
+  revalidatePath(`/catalog/${data.slug}`);
+  return { success: true, data: null };
+}
+
+/**
  * Удаляет товар насовсем.
  *
  * История заказов не пострадает: order_items хранит product_name, unit_price

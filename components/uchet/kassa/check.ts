@@ -119,10 +119,6 @@ export function due(c: Check, index: ItemIndex): number {
   return Math.max(0, Math.round((subtotal(c, index) - discountAmount(c, index)) * 100) / 100);
 }
 
-export function lineCount(c: Check): number {
-  return c.bouquets.length + c.vitrine.length + c.items.reduce((s, i) => s + i.qty, 0);
-}
-
 export function toSaleInput(c: Check, index: ItemIndex, payments: { method: string; amount: number }[]): SaleInput {
   return {
     id: c.id,

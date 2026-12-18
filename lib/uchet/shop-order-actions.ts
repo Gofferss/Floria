@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireStaffAction } from "@/lib/auth/server";
@@ -9,6 +10,8 @@ import { getDefaultLocation } from "@/lib/uchet/queries";
 import { getOpenShift } from "@/lib/uchet/pos-queries";
 import { geocode, suggestAddresses, type AddressSuggestion } from "@/lib/geo/dadata";
 import { withCity } from "@/lib/uchet/delivery-plan";
+import { isOrderChannel, type OrderChannel } from "@/lib/uchet/order-contact";
+import { IMAGE_TYPE_ERROR, imageExtension } from "@/lib/image-upload";
 
 // ================================================================
 // Заказы магазина на дату (pos_orders, миграция 029).
@@ -54,7 +57,11 @@ export async function suggestAddress(query: string): Promise<AddressSuggestion[]
 }
 
 export type ShopOrderFields = {
-  channel: "shop" | "phone" | "messenger" | "other";
+  channel: OrderChannel;
+  /** Ссылка на профиль, ник или телефон — где отвечать клиенту. */
+  contact: string;
+  /** Фото к заказу: пример от клиента. */
+  photoUrls: string[];
   customerName: string;
   customerPhone: string;
   recipientName: string;
@@ -74,6 +81,8 @@ export type ShopOrderFields = {
 function toDb(f: ShopOrderFields) {
   return {
     channel: f.channel,
+    contact: f.contact,
+    photo_urls: f.photoUrls,
     customer_name: f.customerName,
     customer_phone: f.customerPhone,
     recipient_name: f.recipientName,
@@ -92,6 +101,8 @@ function toDb(f: ShopOrderFields) {
 }
 
 function checkFields(f: ShopOrderFields): string | null {
+  if (!isOrderChannel(f.channel)) return "Укажите, откуда заказ";
+  if (f.contact.length > 300) return "Ссылка на клиента слишком длинная";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.deliveryDate)) return "Укажите дату";
   if (!Number.isFinite(f.total) || f.total < 0) return "Укажите сумму заказа";
   if (f.timeFrom && !/^\d{2}:\d{2}$/.test(f.timeFrom)) return "Время «с» — в виде 15:00";
@@ -149,6 +160,41 @@ export async function updateShopOrder(id: string, fields: ShopOrderFields): Prom
   const { error } = await getSupabaseAdmin().rpc("pos_update_order", { p_order: id, p_patch: toDb(fields) });
   if (error) return { success: false, error: dbMessage(error, "Не удалось сохранить заказ") };
   await placeOnMap(id, fields);
+  refresh();
+  return { success: true, data: undefined };
+}
+
+const PHOTO_BUCKET = "product-images";
+const MAX_PHOTO_SIZE = 8 * 1024 * 1024;
+
+/** Фото к заказу. Файл уже ужат в браузере (lib/prepare-image.ts). */
+export async function uploadShopOrderPhoto(formData: FormData): Promise<Result<{ url: string }>> {
+  const w = await who();
+  if (!w.ok) return { success: false, error: w.error };
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { success: false, error: "Файл не выбран" };
+  const ext = imageExtension(file.type);
+  if (!ext) return { success: false, error: IMAGE_TYPE_ERROR };
+  if (file.size > MAX_PHOTO_SIZE) return { success: false, error: "Фото больше 8 МБ" };
+
+  const path = `shop-orders/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.${ext}`;
+  const storage = getSupabaseAdmin().storage.from(PHOTO_BUCKET);
+  const { error } = await storage.upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false });
+  if (error) return { success: false, error: "Не удалось загрузить фото" };
+  return { success: true, data: { url: storage.getPublicUrl(path).data.publicUrl } };
+}
+
+/** Добавить фото к оформленному заказу, не открывая правку. */
+export async function addShopOrderPhotos(id: string, urls: string[]): Promise<Result> {
+  const w = await who();
+  if (!w.ok) return { success: false, error: w.error };
+  if (!isUuid(id)) return { success: false, error: "Нет такого заказа" };
+  const admin = getSupabaseAdmin();
+  // Список читаем заново: пока заказ был открыт, фото могли добавить с другого планшета.
+  const { data, error } = await admin.from("pos_orders").select("photo_urls").eq("id", id).maybeSingle();
+  if (error || !data) return { success: false, error: dbMessage(error, "Заказ не найден") };
+  const saved = await admin.rpc("pos_update_order", { p_order: id, p_patch: { photo_urls: [...(data.photo_urls as string[]), ...urls] } });
+  if (saved.error) return { success: false, error: dbMessage(saved.error, "Не удалось добавить фото") };
   refresh();
   return { success: true, data: undefined };
 }

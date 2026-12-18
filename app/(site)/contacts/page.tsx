@@ -86,7 +86,7 @@ export default function ContactsPage() {
             </div>
 
             {/* Яндекс.Карта */}
-            <div className="mt-8">
+            <div id="map" className="mt-8 scroll-mt-28">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-display text-lg font-semibold text-ink">Как нас найти</h2>
                 <a
@@ -112,7 +112,7 @@ export default function ContactsPage() {
           </div>
 
           {/* Форма */}
-          <div className="lg:sticky lg:top-28 lg:self-start">
+          <div id="callback" className="scroll-mt-28 lg:sticky lg:top-28 lg:self-start">
             <ContactForm />
           </div>
         </div>

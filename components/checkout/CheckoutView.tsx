@@ -17,6 +17,7 @@ import { CARD_TEXT_MAX, NO_FILM, composeCardText, isValidFilmTime, type CardFilm
 import {
   calcDeliveryPrice,
   earliestDeliveryDate,
+  isSlotOver,
   studioNow,
   SAME_DAY_CUTOFF_HOUR,
   isValidPhone,
@@ -147,6 +148,12 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     if (!deliveryDate || deliveryDate < minDate) setDeliveryDate(minDate);
   }, [minDate, deliveryDate]);
 
+  // Выбрали «8:00–10:00» на завтра, а потом переставили дату на сегодня —
+  // прошедшее время снимаем, чтобы его не отправили.
+  useEffect(() => {
+    if (timeSlot && isSlotOver(timeSlot, deliveryDate)) setTimeSlot("");
+  }, [timeSlot, deliveryDate]);
+
   const deliveryPrice = calcDeliveryPrice({ isPickup, timeSlot, itemsTotal: subtotal });
   // Бонусы ограничены суммой ПОСЛЕ скидки по промокоду — тот же порядок,
   // что и на сервере (см. /api/orders), иначе тут показали бы клиенту
@@ -233,6 +240,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     if (!deliveryDate) next.deliveryDate = "Выберите дату";
     else if (deliveryDate < minDate) next.deliveryDate = "На эту дату уже нельзя — выберите позже";
     if (!timeSlot) next.timeSlot = "Выберите время";
+    else if (isSlotOver(timeSlot, deliveryDate)) next.timeSlot = "Это время на сегодня уже прошло — выберите другое";
     // При самовывозе адрес не нужен — клиент забирает из студии.
     if (!isPickup) {
       if (!street.trim()) next.street = "Укажите улицу";

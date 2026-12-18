@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { setOrderFloristAccepted, updateOrderStatus, type OrderStatus } from "@/lib/actions/orders";
 import type { WorkOrder } from "@/lib/uchet/order-queries";
 import { formatMoney } from "@/lib/uchet/format";
+import { channelLabel } from "@/lib/uchet/order-contact";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
 import { CloseButton, Panel } from "@/components/uchet/Overlay";
@@ -111,10 +112,12 @@ function OrderCard({ o, urgent, overdue, onOpen }: { o: WorkOrder; urgent: boole
           {o.testPayment ? "тестовая оплата" : o.paid ? "оплачено" : o.paidAmount > 0 ? `внесено ${formatMoney(o.paidAmount)}` : "не оплачено"}
         </span>
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">{STATUS_LABEL[o.status]}</span>
-        <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-500">{o.source === "site" ? "с сайта" : "магазин"}</span>
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-500">{o.source === "site" ? "с сайта" : channelLabel(o.channel)}</span>
         {overdue && <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-800">просрочен</span>}
+        {o.samplePhotos.length > 0 && <span className="rounded-full bg-lavender-50 px-2 py-0.5 text-lavender-700">есть пример</span>}
         {o.photos.length > 0 && <span className="rounded-full bg-lavender-50 px-2 py-0.5 text-lavender-700">фото {o.photosSentAt ? "отправлено" : "есть"}</span>}
-        {o.telegram !== null && (
+        {/* Только у заказов сайта: по заказам магазина бот клиентам не пишет. */}
+        {o.source === "site" && o.telegram !== null && (
           <span
             className={`rounded-full px-2 py-0.5 ${o.telegram ? "bg-sky-50 text-sky-800" : "bg-zinc-100 font-medium text-zinc-500"}`}
             title={o.telegram ? "Клиент подключил Telegram-бота: фото и этапы придут ему туда" : "Клиент не подключил Telegram-бота: фото и этапы через бот не дойдут"}
