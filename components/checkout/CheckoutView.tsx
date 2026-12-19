@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AddonOffers } from "@/components/cart/AddonOffers";
 import { useCart, type CartItem } from "@/components/cart/CartProvider";
 import { checkCart } from "@/lib/actions/cart";
 import { PayOrderButton } from "@/components/account/PayOrderButton";
@@ -52,7 +53,7 @@ type FormErrors = Partial<
  * Telegram и договаривается об оплате.
  */
 export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
-  const { items, subtotal, clear, syncItems } = useCart();
+  const { items, subtotal, needsBouquet, clear, syncItems } = useCart();
   // Сверка с каталогом читает корзину, но не должна запускаться от каждой её правки.
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -165,7 +166,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
           continue;
         }
         if (f.price !== old.price) priceChanged = true;
-        patch.set(f.id, { name: f.name, size: f.size, price: f.price, image: f.image, availabilityMode: f.availabilityMode });
+        patch.set(f.id, { name: f.name, size: f.size, price: f.price, image: f.image, availabilityMode: f.availabilityMode, isAddon: f.isAddon });
       }
       syncItems(patch);
       const notes = [
@@ -297,6 +298,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         price: item.price,
         quantity: item.quantity,
         image: item.image,
+        isAddon: item.isAddon,
       })),
     [items]
   );
@@ -506,16 +508,20 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     );
   }
 
-  // ---------- Пустая корзина ----------
-  if (items.length === 0) {
+  // ---------- Пустая корзина или одни дополнения ----------
+  if (items.length === 0 || needsBouquet) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:px-6">
         <div className="flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-lavender-100 to-gold-50 text-lavender-400">
           <BloomMark className="h-11 w-11" />
         </div>
-        <h1 className="mt-6 font-display text-2xl font-bold text-ink">Корзина пуста</h1>
+        <h1 className="mt-6 font-display text-2xl font-bold text-ink">
+          {needsBouquet ? "Не хватает букета" : "Корзина пуста"}
+        </h1>
         <p className="mt-3 font-body text-base text-ink/60">
-          Добавьте букет из каталога, чтобы оформить заказ.
+          {needsBouquet
+            ? "Дополнения привозим вместе с букетом. Выберите букет — то, что уже в корзине, останется."
+            : "Добавьте букет из каталога, чтобы оформить заказ."}
         </p>
         <Link
           href="/catalog"
@@ -612,6 +618,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             onAnonymousChange={setIsAnonymous}
             errors={{ text: errors.cardText, film: errors.cardFilm, filmTime: errors.cardFilmTime }}
           />
+          <AddonOffers active className="max-w-xl" />
         </div>
 
         <div className="lg:sticky lg:top-28 lg:self-start">

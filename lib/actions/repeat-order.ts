@@ -26,6 +26,7 @@ export type RepeatItem = {
   quantity: number;
   image?: string;
   availabilityMode: "in_stock" | "made_to_order";
+  isAddon: boolean;
 };
 
 export type RepeatResult =
@@ -72,7 +73,7 @@ export async function repeatOrder(orderId: string): Promise<RepeatResult> {
 
   const { data: products } = await supabaseAdmin
     .from("products")
-    .select("id, slug, name, nickname, price, images, availability_mode")
+    .select("id, slug, name, nickname, price, images, availability_mode, is_addon")
     .in("id", productIds.length ? productIds : ["00000000-0000-0000-0000-000000000000"])
     .eq("is_active", true)
     .or(inSeasonFilter());
@@ -104,6 +105,7 @@ export async function repeatOrder(orderId: string): Promise<RepeatResult> {
       quantity: Math.max(Number(row.quantity) || 1, 1),
       image: images[0],
       availabilityMode: product.availability_mode === "made_to_order" ? "made_to_order" : "in_stock",
+      isAddon: product.is_addon === true,
     });
   }
 

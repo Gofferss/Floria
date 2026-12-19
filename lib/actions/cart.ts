@@ -1,6 +1,6 @@
 "use server";
 
-import { getProductsForCart } from "@/lib/products";
+import { getAddons, getProductsForCart } from "@/lib/products";
 import { isInSeason } from "@/lib/season";
 import { orderTitle } from "@/lib/product-title";
 
@@ -14,7 +14,7 @@ import { orderTitle } from "@/lib/product-title";
 
 export type CartCheckItem = { id: string; productSlug: string; size: string };
 export type CartFreshItem =
-  | { id: string; available: true; name: string; size: string; price: number; image?: string; availabilityMode: "in_stock" | "made_to_order" }
+  | { id: string; available: true; name: string; size: string; price: number; image?: string; availabilityMode: "in_stock" | "made_to_order"; isAddon: boolean }
   | { id: string; available: false };
 
 const MAX_ITEMS = 50;
@@ -35,6 +35,16 @@ export async function checkCart(items: CartCheckItem[]): Promise<CartFreshItem[]
       price: product.basePrice + size.priceModifier,
       image: product.images[0],
       availabilityMode: product.availabilityMode,
+      isAddon: product.isAddon,
     };
   });
+}
+
+export type AddonOffer = { slug: string; name: string; price: number; image: string };
+
+/** Дополнения к букету для корзины. Без фото не предлагаем: непонятно, что это. */
+export async function listAddons(): Promise<AddonOffer[]> {
+  return (await getAddons())
+    .filter((p) => p.images.length > 0)
+    .map((p) => ({ slug: p.slug, name: p.name, price: p.basePrice, image: p.images[0] }));
 }

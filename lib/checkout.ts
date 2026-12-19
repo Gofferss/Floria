@@ -105,6 +105,8 @@ export type CheckoutItem = {
   price: number;
   quantity: number;
   image?: string;
+  /** Только для показа: что это дополнение, сервер решает по каталогу. */
+  isAddon?: boolean;
 };
 
 // Форма полей 1:1 повторяет таблицу `orders` из Шага 1 — это тело будущего

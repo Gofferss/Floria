@@ -26,14 +26,18 @@ export type CartItem = {
    * отсутствие значения тут — вопрос подсказки, а не безопасности.
    */
   availabilityMode?: "in_stock" | "made_to_order";
+  /** Дополнение к букету: одно, без букета, его не привозим. */
+  isAddon?: boolean;
 };
 
 type CartContextValue = {
   items: CartItem[];
   itemCount: number;
   subtotal: number;
+  /** В корзине остались одни дополнения — оформить такой заказ нельзя. */
+  needsBouquet: boolean;
   isDrawerOpen: boolean;
-  addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
+  addItem: (item: Omit<CartItem, "quantity">, quantity?: number, options?: { openDrawer?: boolean }) => void;
   updateQuantity: (id: string, quantity: number) => void;
   /** Обновить название, цену и наличие по каталогу; null — букета больше нет. */
   syncItems: (fresh: Map<string, Partial<CartItem> | null>) => void;
@@ -69,7 +73,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items, hydrated]);
 
-  const addItem = useCallback((item: Omit<CartItem, "quantity">, quantity = 1) => {
+  const addItem = useCallback((item: Omit<CartItem, "quantity">, quantity = 1, options?: { openDrawer?: boolean }) => {
     setItems((prev) => {
       const existing = prev.find((i) => i.id === item.id);
       if (existing) {
@@ -79,7 +83,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { ...item, quantity }];
     });
-    setDrawerOpen(true);
+    if (options?.openDrawer !== false) setDrawerOpen(true);
   }, []);
 
   const updateQuantity = useCallback((id: string, quantity: number) => {
@@ -114,11 +118,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     () => items.reduce((sum, i) => sum + i.quantity * i.price, 0),
     [items]
   );
+  const needsBouquet = useMemo(() => items.length > 0 && items.every((i) => i.isAddon), [items]);
 
   const value: CartContextValue = {
     items,
     itemCount,
     subtotal,
+    needsBouquet,
     isDrawerOpen,
     addItem,
     updateQuantity,

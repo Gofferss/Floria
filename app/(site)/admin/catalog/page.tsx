@@ -91,6 +91,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
   const { data, error } = await getSupabaseAdmin()
     .from("products")
     .select("id, name, slug, price, is_active, availability_mode, season_months, nickname, images, product_categories ( name, slug )")
+    .eq("is_addon", false)
     .order("created_at", { ascending: false });
 
   if (error) console.error("[AdminCatalogListPage]", error.message);
@@ -134,6 +135,12 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/catalog/addons"
+            className="rounded-full border border-lavender-200 bg-white px-5 py-3.5 font-display text-sm font-semibold text-lavender-700 transition hover:bg-lavender-50"
+          >
+            Дополнения
+          </Link>
           <Link
             href="/admin/catalog/yandex"
             className="rounded-full border border-lavender-200 bg-white px-5 py-3.5 font-display text-sm font-semibold text-lavender-700 transition hover:bg-lavender-50"

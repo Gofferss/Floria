@@ -46,6 +46,8 @@ export type Product = {
   seasonMonths: number[] | null;
   /** Маленькое название букета («Солнышко») — показывается мелко рядом с основным. */
   nickname: string | null;
+  /** Дополнение к букету (игрушка, ваза): только в корзине, в каталоге не показывается. */
+  isAddon: boolean;
 };
 
 /**
@@ -79,6 +81,7 @@ const PRODUCT_SELECT = `
   pricing_mode,
   season_months,
   nickname,
+  is_addon,
   product_categories ( slug )
 `;
 
@@ -95,6 +98,7 @@ type ProductRow = {
   pricing_mode: string | null;
   season_months: number[] | null;
   nickname: string | null;
+  is_addon: boolean | null;
   // supabase-js типизирует вложенный джойн как объект или массив в
   // зависимости от кардинальности — обрабатываем оба варианта
   product_categories: { slug: string } | { slug: string }[] | null;
@@ -163,6 +167,7 @@ function mapRow(row: ProductRow): Product {
     pricingMode: parsePricingMode(row.pricing_mode),
     seasonMonths: normalizeSeasonMonths(row.season_months),
     nickname: row.nickname?.trim() || null,
+    isAddon: row.is_addon === true,
   };
 }
 
@@ -181,16 +186,34 @@ function handleError(context: string, error: { message: string } | null): boolea
 // Публичное API
 // ---------------------------------------------------------------
 
-/** Все активные товары каталога, которые сейчас в сезоне */
+/** Все активные букеты каталога, которые сейчас в сезоне. Дополнений здесь нет. */
 export async function getProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from("products")
     .select(PRODUCT_SELECT)
     .eq("is_active", true)
+    .eq("is_addon", false)
     .or(inSeasonFilter())
     .order("created_at", { ascending: true });
 
   if (handleError("getProducts", error) || !data) return [];
+  return (data as unknown as ProductRow[]).map(mapRow);
+}
+
+/**
+ * Дополнения к букету для корзины: от недорогих к дорогим. При сбое базы
+ * бросает ошибку — пустой ответ корзина запомнила бы до перезагрузки.
+ */
+export async function getAddons(): Promise<Product[]> {
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .eq("is_active", true)
+    .eq("is_addon", true)
+    .order("price", { ascending: true })
+    .order("name", { ascending: true });
+
+  if (error) throw new Error(`дополнения: ${error.message}`);
   return (data as unknown as ProductRow[]).map(mapRow);
 }
 
@@ -203,7 +226,8 @@ export async function getProductSlugs(): Promise<string[]> {
   const { data, error } = await supabase
     .from("products")
     .select("slug")
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .eq("is_addon", false);
 
   if (handleError("getProductSlugs", error) || !data) return [];
   return data.map((row) => row.slug as string);
@@ -275,6 +299,7 @@ export async function getPriceBounds(): Promise<{ min: number; max: number }> {
       .select("price")
       .eq("is_active", true)
       .or(inSeasonFilter())
+      .eq("is_addon", false)
       .order("price", { ascending: true })
       .limit(1)
       .maybeSingle(),
@@ -283,6 +308,7 @@ export async function getPriceBounds(): Promise<{ min: number; max: number }> {
       .select("price")
       .eq("is_active", true)
       .or(inSeasonFilter())
+      .eq("is_addon", false)
       .order("price", { ascending: false })
       .limit(1)
       .maybeSingle(),

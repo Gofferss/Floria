@@ -176,7 +176,7 @@ export async function POST(request: Request) {
   // Раньше здесь пересчитывалась только СУММА (payload.items.reduce),
   // но цену за штуку клиент по-прежнему присылал сам и она шла прямиком
   // в БД без проверки.
-  type ResolvedItem = { productId: string; name: string; size: string; price: number; quantity: number };
+  type ResolvedItem = { productId: string; name: string; size: string; price: number; quantity: number; isAddon: boolean };
   const resolvedItems: ResolvedItem[] = [];
   let hasMadeToOrder = false;
   for (const item of payload.items) {
@@ -203,7 +203,16 @@ export async function POST(request: Request) {
       size: size.label,
       price: product.basePrice + size.priceModifier,
       quantity: item.quantity,
+      isAddon: product.isAddon,
     });
+  }
+  // Везти одну игрушку курьер не поедет. Форма до этого не доводит, но
+  // букет мог исчезнуть из корзины, а запрос — прийти в обход формы.
+  if (resolvedItems.every((item) => item.isAddon)) {
+    return NextResponse.json(
+      { error: "Дополнения привозим только вместе с букетом — добавьте букет в корзину" },
+      { status: 400 }
+    );
   }
 
   // Дату проверяем на сервере по тем же правилам, что показывает форма
@@ -470,7 +479,8 @@ export async function POST(request: Request) {
   // видел только количество товаров и сумму, без единой подсказки, что
   // именно собирать (issue замечен 2026-08-20).
   const itemsLines = resolvedItems
-    .map((item) => `• ${escapeTelegramHtml(item.name)} × ${item.quantity} — ${item.price * item.quantity} ₽`)
+    // Подарок рядом с букетом легко забыть при сборке — выделяем.
+    .map((item) => `${item.isAddon ? "🎁" : "•"} ${escapeTelegramHtml(item.name)} × ${item.quantity} — ${item.price * item.quantity} ₽`)
     .join("\n");
 
   // Клиенту — сразу, а не когда кто-то вспомнит сменить статус. Между

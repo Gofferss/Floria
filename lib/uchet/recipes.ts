@@ -93,6 +93,7 @@ export async function listSiteProductsForRecipes(): Promise<RecipeProduct[]> {
   const { data, error } = await getSupabaseAdmin()
     .from("products")
     .select("id, name, nickname, slug, price, images, is_active")
+    .eq("is_addon", false)
     .order("is_active", { ascending: false })
     .order("name");
   if (error) throw new Error(`Букеты сайта: ${error.message}`);

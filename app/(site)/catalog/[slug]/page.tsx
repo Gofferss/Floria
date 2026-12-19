@@ -28,7 +28,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
   const product = await getProductBySlug(slug);
-  if (!product) return {};
+  if (!product || product.isAddon) return {};
   // С маленьким названием: у нескольких букетов полное название одинаковое,
   // и поисковик считал их одной и той же страницей.
   const title = orderTitle(product);
@@ -44,7 +44,8 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
   const product = await getProductBySlug(slug);
-  if (!product) notFound();
+  // У дополнения своей страницы нет: его берут только к букету, из корзины.
+  if (!product || product.isAddon) notFound();
 
   const [categories, relatedProducts] = await Promise.all([getCategories(), getRelatedProducts(product)]);
   const category = categories.find((c) => c.slug === product.categorySlug);

@@ -79,7 +79,8 @@ export function OrderSummaryPanel({
                   {item.name}
                 </p>
                 <p className="mt-0.5 font-body text-xs text-ink/50">
-                  {item.size} · {item.quantity} шт
+                  {item.isAddon ? "" : `${item.size} · `}
+                  {item.quantity} шт
                 </p>
               </div>
               <span className="shrink-0 font-body text-sm text-ink">
