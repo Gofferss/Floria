@@ -60,7 +60,7 @@ begin
       jsonb_build_array(jsonb_build_object('method', 'posiflora', 'amount', 500), jsonb_build_object('method', 'cash', 'amount', 500)), null, emp);
     raise exception 'ТЕСТ 3: смешанная оплата прошла';
   exception when others then
-    if sqlerrm not like 'Внесённое в Posiflora%' then raise; end if;
+    if sqlerrm not like 'Внесённое %проводите отдельно%' then raise; end if;
   end;
   raise notice 'OK 3: перенос не смешивается с новыми деньгами';
 
@@ -71,7 +71,7 @@ begin
       jsonb_build_array(jsonb_build_object('method', 'posiflora', 'amount', 100)), null, emp);
     raise exception 'ТЕСТ 4: перенос в продаже зала прошёл';
   exception when others then
-    if sqlerrm not like '%только для заказа%' then raise; end if;
+    if sqlerrm not like '%только для %заказа%' then raise; end if;
   end;
   raise notice 'OK 4: в продаже зала способ «внесено в Posiflora» не принимается';
 

@@ -90,7 +90,8 @@ export function ShopOrderPanel({ order: o, methods, shiftOpen, onClose }: Props)
       comment: null,
       lines: [{ kind: "order", orderId: o.id, amount: payAmount }],
       payments,
-    });
+      // Повтор безопасен: у чека тот же идентификатор, второй раз он не проведётся.
+    }).catch(() => ({ success: false as const, error: "Связь пропала. Нажмите ещё раз, когда она вернётся: дважды оплата не запишется" }));
     setBusy(false);
     if (!r.success) return setError(r.error);
     toast({ tone: "ok", text: `${o.number}: внесено ${formatMoney(payAmount)} — ${r.data.saleNo}` });

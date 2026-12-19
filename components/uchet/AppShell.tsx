@@ -109,7 +109,10 @@ export function AppShell({ renderedAt, staffName, isOwner, isCourier, isTraining
 
   const work = isCourier ? COURIER_NAV : WORK_NAV;
   const items = isOwner ? [...work, ...OWNER_NAV] : work;
-  useOfflineSupport(items.filter((i) => i.ready).map((i) => i.href));
+  useOfflineSupport(
+    items.filter((i) => i.ready).map((i) => i.href),
+    `${employee?.id ?? "-"}|${shift?.openedAt ?? "-"}`
+  );
   const dataTime = timeFmt.format(new Date(renderedAt));
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const current = items.find((i) => isActive(i.href));

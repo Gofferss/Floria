@@ -6,14 +6,20 @@ import { useEffect } from "react";
 // Учёт без интернета: подключает помощника браузера (public/uchet-sw.js)
 // и раз в час, пока связь есть, просит сохранить все разделы меню —
 // чтобы без связи открывался и раздел, куда сегодня ещё не заходили.
+//
+// Сменился человек или смена — сохраняем сразу, не дожидаясь часа: иначе
+// айпад, перезагруженный без связи, показал бы прежнего продавца, и чеки
+// записались бы на него.
 // ================================================================
 
 const WARM_KEY = "uchet.sw.warmedAt";
+const STATE_KEY = "uchet.sw.warmedFor";
 const WARM_EVERY_MS = 60 * 60 * 1000;
 /** Не мешаем первой загрузке: прогрев — когда экран уже готов. */
 const WARM_DELAY_MS = 10_000;
 
-export function useOfflineSupport(urls: string[]) {
+/** state — кто работает и какая смена: сменилось — копии устарели. */
+export function useOfflineSupport(urls: string[], state: string) {
   const list = urls.join("|");
 
   useEffect(() => {
@@ -25,7 +31,7 @@ export function useOfflineSupport(urls: string[]) {
       if (stopped || !navigator.onLine) return;
       let last = 0;
       try {
-        last = Number(localStorage.getItem(WARM_KEY)) || 0;
+        if (localStorage.getItem(STATE_KEY) === state) last = Number(localStorage.getItem(WARM_KEY)) || 0;
       } catch {
         // хранилище недоступно — прогреем, ничего страшного
       }
@@ -35,6 +41,7 @@ export function useOfflineSupport(urls: string[]) {
       reg.active.postMessage({ type: "warm", urls: list.split("|").filter(Boolean) });
       try {
         localStorage.setItem(WARM_KEY, String(Date.now()));
+        localStorage.setItem(STATE_KEY, state);
       } catch {
         // не запомнили — прогреем снова позже, это только трафик
       }
@@ -55,7 +62,7 @@ export function useOfflineSupport(urls: string[]) {
       if (timer) window.clearTimeout(timer);
       window.removeEventListener("online", onOnline);
     };
-  }, [list]);
+  }, [list, state]);
 }
 
 /** Стереть сохранённые копии экранов учёта (в них данные) — при выходе. Очередь продаж не трогаем. */

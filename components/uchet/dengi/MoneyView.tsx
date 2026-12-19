@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CashOut, Money, ShiftRow } from "@/lib/uchet/money";
+import type { CashOut, Money, ShiftRow, StuckSale } from "@/lib/uchet/money";
 import { formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
 
@@ -11,6 +11,7 @@ const shift = (m: string, d: number) => {
 };
 const dayFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", weekday: "short", timeZone: "UTC" });
 const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Simferopol" });
+const stuckFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Simferopol" });
 const fmtDay = (d: string) => dayFmt.format(new Date(`${d}T12:00:00Z`));
 const fmtTime = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : "");
 const signed = (n: number) => `${n > 0 ? "+" : "−"}${formatMoney(Math.abs(n))}`;
@@ -84,12 +85,14 @@ export function MoneyView({ money }: { money: Money }) {
           <p className="mt-4 text-sm text-zinc-500">Смен за месяц нет.</p>
         ) : (
           <ul className="mt-3 divide-y divide-zinc-100">
-            {money.shifts.map((s, i) => (
-              <ShiftLine key={`${s.openedAt}${i}`} s={s} />
+            {money.shifts.map((s) => (
+              <ShiftLine key={s.id} s={s} stuck={money.stuck.filter((x) => x.shiftId === s.id)} />
             ))}
           </ul>
         )}
       </section>
+
+      {money.stuck.length > 0 && <StuckSales list={money.stuck} />}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section className={ui.cardPad}>
@@ -144,7 +147,42 @@ function Diff({ label, value }: { label: string; value: number }) {
   );
 }
 
-function ShiftLine({ s }: { s: ShiftRow }) {
+/** Чеки без связи, которые сервер не принял. Деньги за них, скорее всего, взяли — поэтому на виду. */
+function StuckSales({ list }: { list: StuckSale[] }) {
+  return (
+    <section className={ui.cardPad}>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className={ui.h2}>Чеки, которые не прошли</h2>
+        <span className="text-sm font-semibold tabular-nums text-amber-900">
+          {list.length} на {formatMoney(list.reduce((s, x) => s + x.amount, 0))}
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-zinc-500">
+        Пробиты без связи, сервер их не принял, с айпада убраны по PIN. В выручку и зарплату не вошли. Если покупатель заплатил, а продажу не
+        пробили заново, — пробейте её в кассе.
+      </p>
+      <ul className="mt-3 divide-y divide-zinc-100">
+        {list.map((x) => (
+          <li key={x.id} className="flex items-start justify-between gap-4 py-3 text-sm">
+            <div className="min-w-0">
+              <p className="font-medium text-zinc-900">{x.title}</p>
+              <p className="mt-0.5 text-zinc-600">Почему: {x.reason}</p>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                {stuckFmt.format(new Date(x.soldAt))}
+                {x.seller ? ` · продал(а) ${x.seller}` : ""}
+                {` · убрал(а) ${x.approver ?? "владелец"}`}
+              </p>
+            </div>
+            <span className="shrink-0 font-semibold tabular-nums">{formatMoney(x.amount)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ShiftLine({ s, stuck }: { s: ShiftRow; stuck: StuckSale[] }) {
+  const stuckCash = stuck.reduce((sum, x) => sum + x.cash, 0);
   const people = [s.openedBy && `открытие: ${s.openedBy}`, s.closedBy && `закрытие: ${s.closedBy}`].filter(Boolean).join(" · ");
   return (
     <li className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 ${s.variance || s.openingDiff ? "" : "text-zinc-700"}`}>
@@ -154,6 +192,12 @@ function ShiftLine({ s }: { s: ShiftRow }) {
           {s.closedAt ? `–${fmtTime(s.closedAt)}` : " · идёт"}
         </p>
         {people && <p className="text-xs text-zinc-500">{people}</p>}
+        {s.late && (
+          <p className="text-xs text-zinc-500">
+            После закрытия дошли чеки без связи: {s.late.count} на {formatMoney(s.late.amount)} — «должно быть» пересчитано
+          </p>
+        )}
+        {stuckCash > 0 && <p className="text-xs text-amber-800">Не прошли чеки, наличными {formatMoney(stuckCash)}: излишек может быть из-за них</p>}
         {(s.openingDiff || s.variance) && (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {s.openingDiff ? <Diff label="при открытии" value={s.openingDiff} /> : null}

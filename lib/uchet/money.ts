@@ -15,6 +15,7 @@ import { realLocationIds } from "@/lib/uchet/summary";
 // ================================================================
 
 export type ShiftRow = {
+  id: string;
   day: string;
   openedAt: string;
   closedAt: string | null;
@@ -27,6 +28,21 @@ export type ShiftRow = {
   counted: number | null;
   /** Насчитали при закрытии минус должно быть: + излишек, − недостача. */
   variance: number | null;
+  /** Чеки без связи, дошедшие после закрытия: «должно быть» с ними уже пересчитано. */
+  late: { count: number; amount: number } | null;
+};
+
+/** Чек без связи, который сервер не принял, — убран с айпада по PIN (048). */
+export type StuckSale = {
+  id: string;
+  shiftId: string | null;
+  soldAt: string;
+  seller: string | null;
+  approver: string | null;
+  amount: number;
+  cash: number;
+  title: string;
+  reason: string;
 };
 
 export type MethodTotal = { title: string; amount: number };
@@ -38,6 +54,7 @@ export type Money = {
   to: string;
   isCurrent: boolean;
   shifts: ShiftRow[];
+  stuck: StuckSale[];
   methods: MethodTotal[];
   site: { count: number; amount: number; test: boolean };
   cashIn: CashOut[];
@@ -53,6 +70,7 @@ const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? nul
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type ShiftDb = {
+  id: string;
   opened_at: string;
   closed_at: string | null;
   status: string;
@@ -69,19 +87,22 @@ async function loadShifts(from: string, to: string, locations: string[]): Promis
   const { data, error } = await getSupabaseAdmin()
     .from("pos_shifts")
     .select(
-      "opened_at, closed_at, status, opening_cash, previous_counted_cash, expected_cash, counted_cash, opener:hr_employees!pos_shifts_opened_by_fkey(short_name), closer:hr_employees!pos_shifts_closed_by_fkey(short_name)"
+      "id, opened_at, closed_at, status, opening_cash, previous_counted_cash, expected_cash, counted_cash, opener:hr_employees!pos_shifts_opened_by_fkey(short_name), closer:hr_employees!pos_shifts_closed_by_fkey(short_name)"
     )
     .in("location_id", locations)
     .gte("opened_at", dayStart(from))
     .lt("opened_at", dayStart(addDays(to, 1)))
     .order("opened_at", { ascending: false });
   if (error) throw new Error(`Смены: ${error.message}`);
-  return ((data ?? []) as unknown as ShiftDb[]).map((s) => {
+  const rows = (data ?? []) as unknown as ShiftDb[];
+  const late = await loadLate(rows);
+  return rows.map((s) => {
     const closed = s.status === "closed";
     const prev = s.previous_counted_cash === null ? null : num(s.previous_counted_cash);
     const expected = closed && s.expected_cash !== null ? num(s.expected_cash) : null;
     const counted = closed && s.counted_cash !== null ? num(s.counted_cash) : null;
     return {
+      id: s.id,
       day: studioDay(s.opened_at),
       openedAt: s.opened_at,
       closedAt: s.closed_at,
@@ -92,8 +113,58 @@ async function loadShifts(from: string, to: string, locations: string[]): Promis
       expected,
       counted,
       variance: expected !== null && counted !== null ? counted - expected || null : null,
+      late: late.get(s.id) ?? null,
     };
   });
+}
+
+/** Чеки, дошедшие до сервера уже после закрытия своей смены. */
+async function loadLate(shifts: ShiftDb[]): Promise<Map<string, { count: number; amount: number }>> {
+  const closedAt = new Map(shifts.filter((s) => s.closed_at).map((s) => [s.id, s.closed_at as string]));
+  const out = new Map<string, { count: number; amount: number }>();
+  if (!closedAt.size) return out;
+  const { data, error } = await getSupabaseAdmin()
+    .from("pos_sales")
+    .select("shift_id, total, received_at")
+    .in("shift_id", [...closedAt.keys()])
+    .eq("status", "paid")
+    .eq("carried_over", false)
+    .not("received_at", "is", null);
+  if (error) throw new Error(`Чеки без связи: ${error.message}`);
+  for (const s of data ?? []) {
+    if (new Date(s.received_at) <= new Date(closedAt.get(s.shift_id) as string)) continue;
+    const cur = out.get(s.shift_id) ?? { count: 0, amount: 0 };
+    out.set(s.shift_id, { count: cur.count + 1, amount: cur.amount + num(s.total) });
+  }
+  return out;
+}
+
+type Named = { short_name: string } | { short_name: string }[] | null;
+
+async function loadStuck(from: string, to: string, locations: string[]): Promise<StuckSale[]> {
+  if (!locations.length) return [];
+  const { data, error } = await getSupabaseAdmin()
+    .from("pos_stuck_sales")
+    .select(
+      "id, shift_id, sold_at, amount, cash, title, reason, seller:hr_employees!pos_stuck_sales_employee_id_fkey(short_name), approver:hr_employees!pos_stuck_sales_approved_by_fkey(short_name)"
+    )
+    .in("location_id", locations)
+    .gte("sold_at", dayStart(from))
+    .lt("sold_at", dayStart(addDays(to, 1)))
+    .order("sold_at", { ascending: false });
+  if (error) throw new Error(`Непрошедшие чеки: ${error.message}`);
+  type Row = { id: string; shift_id: string | null; sold_at: string; amount: number | string; cash: number | string; title: string; reason: string; seller: Named; approver: Named };
+  return ((data ?? []) as unknown as Row[]).map((s) => ({
+    id: s.id,
+    shiftId: s.shift_id,
+    soldAt: s.sold_at,
+    seller: one(s.seller)?.short_name ?? null,
+    approver: one(s.approver)?.short_name ?? null,
+    amount: num(s.amount),
+    cash: num(s.cash),
+    title: s.title,
+    reason: s.reason,
+  }));
 }
 
 async function loadMethods(from: string, to: string, locations: string[]): Promise<MethodTotal[]> {
@@ -172,8 +243,9 @@ export async function loadMoney(month: string): Promise<Money> {
     }
   };
 
-  const [shifts, methods, cash, site] = await Promise.all([
+  const [shifts, stuck, methods, cash, site] = await Promise.all([
     safe("смены", () => loadShifts(from, to, locations), []),
+    safe("непрошедшие чеки", () => loadStuck(from, to, locations), []),
     safe("оплаты", () => loadMethods(from, to, locations), []),
     safe("наличные", () => loadCash(from, to, locations), { cashIn: [], cashOut: [] }),
     safe("оплаты сайта", () => siteOnline(from, to), { count: 0, amount: 0, test: false }),
@@ -185,6 +257,7 @@ export async function loadMoney(month: string): Promise<Money> {
     to,
     isCurrent: month === today.slice(0, 7),
     shifts,
+    stuck,
     methods,
     site,
     cashIn: cash.cashIn,

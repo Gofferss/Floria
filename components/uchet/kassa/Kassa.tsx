@@ -15,6 +15,7 @@ import { AmountDialog, CustomerPanel, DiscountDialog, DoneSheet, RecipePicker, T
 import { SERVER_FAILURE, classifyFailure, enqueueSale, pendingVitrineIds, setPendingError, useOutbox } from "@/components/uchet/kassa/outbox";
 import {
   bouquetPrice,
+  checkContents,
   checkTitle,
   due,
   heldItems,
@@ -37,7 +38,10 @@ type Props = {
   recipes: KassaRecipe[];
   /** Сборка к заказу магазина, а не на витрину. */
   forOrder: { id: string; number: string; wishes: string | null; photos: string[] } | null;
-  shiftOpen: boolean;
+  /** Открытая смена. Чек без связи запоминает её: к отправке она может закрыться. */
+  shiftId: string | null;
+  /** Кто продаёт: подпись сервера для чека без связи и имя. */
+  seller: { token: string; name: string | null } | null;
   items: KassaItem[];
   groups: KassaGroup[];
   frequent: string[];
@@ -74,7 +78,7 @@ function newBouquet(n: number): BouquetLine {
  * Режим «сборка на витрину» — та же касса, но вместо оплаты кнопка «На
  * витрину»: цветы списываются при сборке, на витрине появляется букет.
  */
-export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shiftOpen, items, groups, frequent, vitrine, methods, settings, isTraining, approvers }: Props) {
+export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shiftId, seller, items, groups, frequent, vitrine, methods, settings, isTraining, approvers }: Props) {
   const router = useRouter();
   const toast = useToast();
   const assembly = mode === "assembly";
@@ -300,6 +304,8 @@ export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shif
   async function pay(payments: { method: string; amount: number }[], bonusUsed = 0) {
     setBusy(true);
     setError(null);
+    // До ответа сервера может пройти минута — момент продажи запоминаем сразу.
+    const paidAt = Date.now();
     const input = { ...toSaleInput(check, index, payments), bonusUsed };
     const amount = Math.max(0, due(check, index) - bonusUsed);
     const noComposition = check.bouquets.filter((b) => b.stems.length === 0).length;
@@ -317,7 +323,17 @@ export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shif
       // заставляем его ждать связи.
       setBusy(false);
       const why = classifyFailure(e);
-      if (!enqueueSale({ id: input.id, input, amount, savedAt: Date.now() })) {
+      const saved = enqueueSale({
+        id: input.id,
+        input,
+        amount,
+        savedAt: paidAt,
+        shiftId,
+        seller: seller?.token ?? null,
+        sellerName: seller?.name ?? null,
+        title: checkContents(check, index),
+      });
+      if (!saved) {
         return setError("Сервер не ответил, и сохранить чек на айпаде не вышло. Запишите продажу на бумаге и проведите её, когда связь вернётся.");
       }
       if (why === "server") setPendingError(input.id, SERVER_FAILURE);
@@ -427,7 +443,7 @@ export function Kassa({ mode, addVitrineId, addRecipeId, recipes, forOrder, shif
         index={index}
         activeKey={activeKey}
         parked={parked}
-        shiftOpen={shiftOpen}
+        shiftOpen={!!shiftId}
         onActivate={setActiveKey}
         onStem={stem}
         onStemPrice={(bouquetKey, itemId) => setDialog({ kind: "stemPrice", bouquetKey, itemId })}

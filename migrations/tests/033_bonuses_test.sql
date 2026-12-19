@@ -44,7 +44,7 @@ begin
       jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 190)), null, emp);
     raise exception 'ТЕСТ 1: списание при выключенных бонусах прошло';
   exception when others then
-    if sqlerrm not like '%Posiflora%' then raise; end if;
+    if sqlerrm not like '%Posiflora%' and sqlerrm not like 'Бонусы выключены%' then raise; end if;
   end;
   raise notice 'OK 1: при выключенных бонусах списание не проходит';
 

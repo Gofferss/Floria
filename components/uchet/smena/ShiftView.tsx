@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cashMove, closeShift, openShift, type CloseShiftResult } from "@/lib/uchet/pos-actions";
-import type { CashLine, CashReasonOption, OpenShift } from "@/lib/uchet/pos-queries";
+import type { CashLine, CashReasonOption, OpenShift, StuckTotals } from "@/lib/uchet/pos-queries";
 import { formatDateTime, formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
@@ -17,6 +17,8 @@ type Props = {
   lastClosed: { closedAt: string; counted: number; expected: number } | null;
   cash: CashLine[];
   totals: { count: number; total: number; byMethod: { title: string; amount: number }[] } | null;
+  /** Чеки этой смены, которые сервер не принял и которые убрали по PIN. */
+  stuck: StuckTotals | null;
   reasons: CashReasonOption[];
   employees: { id: string; shortName: string }[];
 };
@@ -36,7 +38,7 @@ const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-d
  * наверху. Внести, изъять, закрыть — по кнопке, с причиной кнопкой, а не
  * текстом: «Эустома» в причине изъятия не превратить в отчёт.
  */
-export function ShiftView({ shift, lastClosed, cash, totals, reasons, employees }: Props) {
+export function ShiftView({ shift, lastClosed, cash, totals, stuck, reasons, employees }: Props) {
   const [dialog, setDialog] = useState<null | "open" | "in" | "out" | "close">(null);
   const [closed, setClosed] = useState<CloseShiftResult | null>(null);
   const outbox = useOutbox();
@@ -99,6 +101,13 @@ export function ShiftView({ shift, lastClosed, cash, totals, reasons, employees 
           {outbox.length > 0 && (
             <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
               На айпаде продаж без связи: {outbox.length}. Сначала они должны уйти на сервер (значок вверху) — иначе пересчёт кассы не сойдётся.
+              {outbox.some((p) => p.error) && " Если чек не проходит, там же его можно убрать по PIN."}
+            </p>
+          )}
+          {stuck && (
+            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Не прошло и убрано по PIN: {stuck.count} {checksWord(stuck.count)} на {formatMoney(stuck.amount)}.
+              {stuck.cash > 0 && ` Наличными из них ${formatMoney(stuck.cash)} — если продажу не пробили заново, в кассе будет на столько больше.`}
             </p>
           )}
 

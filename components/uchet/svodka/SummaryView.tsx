@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { isFailed, monthTitle, type Sales, type Summary } from "@/lib/uchet/summary";
 import { formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
@@ -32,7 +33,7 @@ function Kpi({ label, value, children }: { label: string; value: string; childre
  * сайта — подписано.
  */
 export function SummaryView({ summary }: { summary: Summary }) {
-  const { period, today, sales, site, launched } = summary;
+  const { period, today, sales, site, stuck, launched } = summary;
 
   const thisMonth = today.slice(0, 7);
   const prev = Number(thisMonth.slice(5, 7)) === 1 ? `${Number(thisMonth.slice(0, 4)) - 1}-12` : `${thisMonth.slice(0, 4)}-${String(Number(thisMonth.slice(5, 7)) - 1).padStart(2, "0")}`;
@@ -59,6 +60,19 @@ export function SummaryView({ summary }: { summary: Summary }) {
           <b>Учёт ещё не запущен.</b> Продажи магазина появятся здесь после запуска, пока видны только оплаченные заказы сайта.
         </p>
       )}
+
+      {stuck !== null && stuck.count > 0 && (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
+          <b>
+            Не прошло чеков: {stuck.count} на {formatMoney(stuck.amount)}.
+          </b>{" "}
+          В выручку они не вошли.{" "}
+          <Link href={`/uchet/dengi?m=${period.to.slice(0, 7)}`} className="font-semibold underline underline-offset-2">
+            Что за чеки
+          </Link>
+        </p>
+      )}
+      {stuck === null && <p className="rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm text-red-900">Не удалось узнать, все ли чеки прошли. Обновите страницу через минуту.</p>}
 
       {isFailed(sales) ? (
         <section className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-900">

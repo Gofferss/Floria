@@ -222,13 +222,13 @@ export async function signOutEmployee(): Promise<void> {
 }
 
 /**
- * Подтверждение чужим PIN — например, скидки сверх лимита. Человека не
+ * Подтверждение чужим PIN — скидки сверх лимита или чека, который не прошёл. Человека не
  * переключает: продаёт тот же, кто продавал, подтверждает тот, кому можно.
  */
 export async function verifyApprover(employeeId: string, pin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const checked = await checkPin(employeeId, pin);
   if (!checked.ok) return checked;
-  if (!checked.row.can_approve) return { ok: false, error: "Этот сотрудник не может подтверждать скидки" };
+  if (!checked.row.can_approve) return { ok: false, error: "Этот сотрудник не может подтверждать" };
   return { ok: true };
 }
 
@@ -249,8 +249,12 @@ export function issueApproval(employeeId: string, percent: number, staffId: stri
   return `${payload}.${sign(`approval:${payload}`)}`;
 }
 
-/** Кто разрешил скидку не меньше percent, или null, если допуск не годится. */
-export function checkApproval(token: string | null | undefined, percent: number, staffId: string): string | null {
+/**
+ * Кто разрешил скидку не меньше percent, или null, если допуск не годится.
+ * at — момент продажи: чек без связи доходит позже, чем живёт допуск, но в
+ * момент оплаты допуск действовал.
+ */
+export function checkApproval(token: string | null | undefined, percent: number, staffId: string, at = Date.now()): string | null {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 5) return null;
@@ -258,9 +262,36 @@ export function checkApproval(token: string | null | undefined, percent: number,
   const expected = Buffer.from(sign(`approval:${employeeId}.${approvedPercent}.${tokenStaff}.${exp}`));
   const actual = Buffer.from(sig);
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
-  if (tokenStaff !== staffId || !(Number(exp) > Date.now())) return null;
+  if (tokenStaff !== staffId || !(Number(exp) > at)) return null;
   if (!(Number(approvedPercent) >= percent)) return null;
   return employeeId;
+}
+
+// ---------------------------------------------------------------
+// Продавец в чеке без связи
+// ---------------------------------------------------------------
+
+export type Seller = { employeeId: string | null; staffId: string };
+
+/**
+ * Подписанная отметка «на этом экране продаёт такой-то». Касса получает её
+ * вместе со страницей и кладёт в чек, если связи нет: пока чек дойдёт, за
+ * айпадом может быть уже другой человек, а процент — за продавцом. Подпись —
+ * чтобы продавца нельзя было подставить в браузере.
+ */
+export function issueSeller(employeeId: string | null, staffId: string): string {
+  const payload = `${employeeId ?? "-"}.${staffId}`;
+  return `${payload}.${sign(`seller:${payload}`)}`;
+}
+
+export function checkSeller(token: string | null | undefined): Seller | null {
+  const parts = token?.split(".") ?? [];
+  if (parts.length !== 3) return null;
+  const [employeeId, staffId, sig] = parts;
+  const expected = Buffer.from(sign(`seller:${employeeId}.${staffId}`));
+  const actual = Buffer.from(sig);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  return { employeeId: employeeId === "-" ? null : employeeId, staffId };
 }
 
 /** Для действий: кто делает, или понятная причина, почему нельзя. */

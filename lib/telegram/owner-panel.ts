@@ -168,7 +168,8 @@ async function money(): Promise<string> {
   ];
   if (mo.checks > 0) r.push(["Средний чек", rub(mo.revenue / mo.checks), "за месяц"]);
   if (m.site.count > 0) r.push(["В т.ч. с сайта", rub(m.site.amount), `${m.site.count} ${plural(m.site.count, "заказ", "заказа", "заказов")} за месяц`]);
-  const failed = isFailed(d.sales) || isFailed(m.sales);
+  if (m.stuck?.count) r.push(["Не прошли чеки", rub(m.stuck.amount), `${checks(m.stuck.count)} за месяц, см. «Деньги» в Учёте`]);
+  const failed = isFailed(d.sales) || isFailed(m.sales) || !m.stuck;
   return JSON.stringify({ t: "money", at: now(), r, err: failed ? "Чеки магазина не загрузились — цифры неполные" : undefined });
 }
 

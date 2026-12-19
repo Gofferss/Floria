@@ -12,6 +12,9 @@ import type { SaleInput } from "@/lib/uchet/pos-actions";
 // вернётся тот же чек. Поэтому, если ответ потерялся по дороге, а чек на
 // самом деле прошёл, повторная отправка ничего не задвоит.
 //
+// Вместе с чеком лежит, кто, когда и в какой смене его пробил (048): к
+// отправке за айпадом может быть уже другой человек, а смена — закрыта.
+//
 // Открыть учёт с нуля без связи помогает public/uchet-sw.js. Чего это НЕ
 // умеет: провести без связи что-то кроме продажи.
 // ================================================================
@@ -20,7 +23,14 @@ export type Pending = {
   id: string;
   input: SaleInput;
   amount: number;
+  /** Когда нажали «Оплата». */
   savedAt: number;
+  shiftId?: string | null;
+  /** Продавец: подпись для сервера и имя для экрана. */
+  seller?: string | null;
+  sellerName?: string | null;
+  /** Что в чеке — словами: если он не пройдёт, по этой строке его пробьют заново. */
+  title?: string;
   /** Ответ сервера, если он отказал по делу (не связь). Такие сами не досылаются. */
   error: string | null;
 };
@@ -53,6 +63,11 @@ export function enqueueSale(p: Omit<Pending, "error">): boolean {
   const list = readOutbox().filter((x) => x.id !== p.id);
   write([...list, { ...p, error: null }]);
   return readOutbox().some((x) => x.id === p.id);
+}
+
+/** Чек для сервера — с отметкой, кто, когда и в какой смене его пробил. */
+export function offlineInput(p: Pending): SaleInput {
+  return { ...p.input, offline: { ageMs: Date.now() - p.savedAt, shiftId: p.shiftId ?? null, seller: p.seller ?? null } };
 }
 
 export function removePending(id: string) {

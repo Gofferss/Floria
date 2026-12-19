@@ -63,7 +63,7 @@ export function PeopleView({ employees, accounts, meId }: { employees: EmployeeR
                     </span>
                     <span className="block text-sm text-zinc-500">
                       {POSITION_LABEL[e.position]}
-                      {e.canApprove && " · подтверждает скидки"}
+                      {e.canApprove && " · подтверждает скидки и чеки"}
                       {e.staffId && " · свой вход"}
                       {!e.isActive && " · не работает"}
                     </span>
@@ -206,8 +206,8 @@ function EmployeeEditor({ employee, accounts, onClose }: { employee: EmployeeRow
           id="emp-approve"
           checked={canApprove}
           onChange={setCanApprove}
-          label="Подтверждает скидки"
-          hint="Скидку больше лимита флорист даёт только с PIN такого человека"
+          label="Подтверждает скидки и непрошедшие чеки"
+          hint="Только с PIN такого человека флорист даёт скидку больше лимита и убирает с айпада чек, который не прошёл"
         />
         <div>
           <label htmlFor="emp-staff" className={ui.label}>

@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireStaffAction } from "@/lib/auth/server";
 import { IMAGE_TYPE_ERROR, imageExtension } from "@/lib/image-upload";
-import { canUseUchetWork } from "@/lib/auth/roles";
-import { actorFor, checkApproval, issueApproval, verifyApprover } from "@/lib/uchet/employee";
+import { canUseUchetWork, isOwnerRole } from "@/lib/auth/roles";
+import { actorFor, checkApproval, checkSeller, issueApproval, verifyApprover, type Seller } from "@/lib/uchet/employee";
+import { listApprovers, type PickableEmployee } from "@/lib/uchet/people";
 import { getDefaultLocation } from "@/lib/uchet/queries";
 import { getOpenShift, getPosSettings, type CustomerHit } from "@/lib/uchet/pos-queries";
 
@@ -285,17 +286,43 @@ export type SaleInput = {
   payments: { method: string; amount: number }[];
   /** Сколько оплатить бонусами клиента (целые рубли). База проверит баланс и долю чека. */
   bonusUsed?: number;
+  /** Чек лежал на айпаде без связи: кто, когда и в какой смене его пробил. */
+  offline?: OfflineMark;
 };
 
+export type OfflineMark = {
+  /** Сколько прошло с нажатия «Оплата». Не время: часы айпада могут врать, а разница — нет. */
+  ageMs: number;
+  shiftId: string | null;
+  /** Подписанная отметка продавца (issueSeller). */
+  seller: string | null;
+};
+
+/** Момент продажи по часам сервера. */
+function soldAt(mark: OfflineMark): Date {
+  const age = Number.isFinite(mark.ageMs) ? Math.max(0, mark.ageMs) : 0;
+  return new Date(Date.now() - age);
+}
+
 export async function recordSale(input: SaleInput): Promise<Result<{ saleNo: string; repeated: boolean; bonusUsed: number; bonusEarned: number }>> {
-  const w = await who();
-  if (!w.ok) return { success: false, error: w.error };
+  const staff = await requireStaffAction(canUseUchetWork);
+  const { offline } = input;
+  // Чек без связи записываем на того, кто его пробил, а не на того, кто
+  // стоит за айпадом сейчас. Отметки нет — как обычно, на текущего.
+  let seller: Seller | null = offline ? checkSeller(offline.seller) : null;
+  if (!seller) {
+    const w = await actorFor(staff);
+    if (!w.ok) return { success: false, error: w.error };
+    seller = { employeeId: w.actor.employee?.id ?? null, staffId: staff.id };
+  }
   if (!isUuid(input.id)) return { success: false, error: "Нет идентификатора чека" };
   if (input.lines.length === 0) return { success: false, error: "Чек пуст" };
 
   const location = await getDefaultLocation();
-  const shift = await getOpenShift(location.id);
-  if (!shift) return { success: false, error: "Смена не открыта — откройте смену, потом продавайте" };
+  // Смену для чека без связи находит база: той, что видел айпад, может уже не быть.
+  const shift = offline ? null : await getOpenShift(location.id);
+  if (!offline && !shift) return { success: false, error: "Смена не открыта — откройте смену, потом продавайте" };
+  const at = offline ? soldAt(offline) : null;
 
   for (const l of input.lines) {
     if (l.kind === "bouquet") {
@@ -317,14 +344,16 @@ export async function recordSale(input: SaleInput): Promise<Result<{ saleNo: str
   const settings = await getPosSettings();
   let approvedBy: string | null = null;
   if (input.discountPercent > settings.discountLimitPercent) {
-    approvedBy = checkApproval(input.approval, input.discountPercent, w.actor.staff.id);
+    approvedBy = checkApproval(input.approval, input.discountPercent, seller.staffId, at?.getTime());
     if (!approvedBy) return { success: false, error: `Скидка больше ${settings.discountLimitPercent}% — нужно подтверждение администратора` };
   }
 
   const { data, error } = await getSupabaseAdmin().rpc("pos_record_sale", {
     p_sale: {
       id: input.id,
-      shift_id: shift.id,
+      shift_id: shift?.id ?? (isUuid(offline?.shiftId) ? offline.shiftId : null),
+      location_id: location.id,
+      sold_at: at?.toISOString() ?? null,
       customer_id: input.customerId || null,
       discount_percent: input.discountPercent || 0,
       approved_by: approvedBy,
@@ -341,8 +370,8 @@ export async function recordSale(input: SaleInput): Promise<Result<{ saleNo: str
             : { kind: "item", item_id: l.itemId, qty: l.qty, price: l.price }
     ),
     p_payments: input.payments.filter((p) => p.amount > 0).map((p) => ({ method: p.method, amount: p.amount })),
-    p_staff: w.actor.staff.id,
-    p_employee: w.actor.employee?.id ?? null,
+    p_staff: seller.staffId,
+    p_employee: seller.employeeId,
   });
   if (error || !data) return { success: false, error: dbMessage(error, "Не удалось провести продажу") };
 
@@ -354,6 +383,70 @@ export async function recordSale(input: SaleInput): Promise<Result<{ saleNo: str
   refresh();
   const r = data as { sale_no: string; repeated: boolean; bonus_used?: number | string; bonus_earned?: number | string };
   return { success: true, data: { saleNo: r.sale_no, repeated: r.repeated, bonusUsed: Number(r.bonus_used) || 0, bonusEarned: Number(r.bonus_earned) || 0 } };
+}
+
+// ---------------------------------------------------------------
+// Чек, который сервер не принимает (048)
+// ---------------------------------------------------------------
+
+/** Кто может убрать такой чек. self — владелец под своим входом, PIN ему не нужен. */
+export async function stuckSaleApprovers(): Promise<{ self: boolean; approvers: PickableEmployee[] }> {
+  const staff = await requireStaffAction(canUseUchetWork);
+  if (isOwnerRole(staff.role)) return { self: true, approvers: [] };
+  return { self: false, approvers: await listApprovers() };
+}
+
+/**
+ * Убрать с айпада чек, который не проходит (букет уже продан, способ оплаты
+ * выключен). Чек не пропадает: он остаётся в pos_stuck_sales, и владелец
+ * видит его в «Деньгах». recorded — оказалось, что чек уже проведён.
+ */
+export async function writeOffStuckSale(input: {
+  sale: SaleInput;
+  amount: number;
+  title: string;
+  reason: string;
+  approverId: string | null;
+  pin: string;
+}): Promise<Result<{ recorded: boolean }>> {
+  const staff = await requireStaffAction(canUseUchetWork);
+  const { sale } = input;
+  if (!isUuid(sale.id)) return { success: false, error: "Нет идентификатора чека" };
+  if (!Number.isFinite(input.amount) || input.amount < 0) return { success: false, error: "У чека нет суммы" };
+
+  let approver: string | null = null;
+  if (!isOwnerRole(staff.role)) {
+    if (!isUuid(input.approverId)) return { success: false, error: "Выберите, кто подтверждает" };
+    const checked = await verifyApprover(input.approverId, input.pin);
+    if (!checked.ok) return { success: false, error: checked.error };
+    approver = input.approverId;
+  }
+
+  const admin = getSupabaseAdmin();
+  const location = await getDefaultLocation();
+  const methods = await admin.from("pos_payment_methods").select("code").eq("is_cash", true);
+  if (methods.error) return { success: false, error: dbMessage(methods.error, "Не удалось убрать чек") };
+  const cash = new Set((methods.data ?? []).map((m) => m.code));
+
+  const { data, error } = await admin.rpc("pos_write_off_stuck", {
+    p_sale: {
+      id: sale.id,
+      location_id: location.id,
+      shift_id: isUuid(sale.offline?.shiftId) ? sale.offline.shiftId : null,
+      sold_at: sale.offline ? soldAt(sale.offline).toISOString() : null,
+      employee_id: checkSeller(sale.offline?.seller)?.employeeId ?? null,
+      amount: input.amount,
+      cash: sale.payments.filter((p) => cash.has(p.method)).reduce((sum, p) => sum + p.amount, 0),
+      title: input.title.trim().slice(0, 300),
+      reason: input.reason.trim().slice(0, 300),
+      payload: { lines: sale.lines, payments: sale.payments, customerId: sale.customerId, discountPercent: sale.discountPercent, bonusUsed: sale.bonusUsed ?? 0 },
+    },
+    p_approver: approver,
+    p_staff: staff.id,
+  });
+  if (error) return { success: false, error: dbMessage(error, "Не удалось убрать чек") };
+  refresh();
+  return { success: true, data: { recorded: data === true } };
 }
 
 // ---------------------------------------------------------------

@@ -157,6 +157,16 @@ export async function listShiftCash(shift: OpenShift): Promise<CashLine[]> {
   return lines;
 }
 
+export type StuckTotals = { count: number; amount: number; cash: number };
+
+/** Чеки этой смены, которые не прошли и убраны по PIN (048): из-за них касса покажет излишек. */
+export async function getShiftStuck(shiftId: string): Promise<StuckTotals> {
+  const { data, error } = await getSupabaseAdmin().from("pos_stuck_sales").select("amount, cash").eq("shift_id", shiftId);
+  if (error) throw new Error(`Непрошедшие чеки: ${error.message}`);
+  const rows = data ?? [];
+  return { count: rows.length, amount: rows.reduce((s, r) => s + num(r.amount), 0), cash: rows.reduce((s, r) => s + num(r.cash), 0) };
+}
+
 /** Итоги смены по способам оплаты — для экрана смены и закрытия. */
 export async function getShiftTotals(shiftId: string): Promise<{ count: number; total: number; byMethod: { title: string; amount: number }[] }> {
   const { data, error } = await getSupabaseAdmin()

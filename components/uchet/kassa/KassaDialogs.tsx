@@ -13,7 +13,8 @@ import { prepareImageForUpload } from "@/lib/prepare-image";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
 import { CloseButton, Dialog, Panel, Sheet } from "@/components/uchet/Overlay";
-import { AmountDisplay, NumPad, PinDots } from "@/components/uchet/NumPad";
+import { AmountDisplay, NumPad } from "@/components/uchet/NumPad";
+import { ApproverPin } from "@/components/uchet/ApproverPin";
 import { AgeBadge } from "@/components/uchet/vitrina/VitrineView";
 import type { Customer } from "@/components/uchet/kassa/check";
 
@@ -161,28 +162,14 @@ export function DiscountDialog({
   onClose: () => void;
 }) {
   const [percent, setPercent] = useState(current);
-  const [approver, setApprover] = useState<string | null>(approvers.length === 1 ? approvers[0].id : null);
-  const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const needsApproval = percent > limit;
 
-  useEffect(() => {
-    if (!needsApproval || pin.length !== 4 || !approver) return;
-    let cancelled = false;
-    setBusy(true);
-    approveDiscount(approver, pin, percent).then((r) => {
-      if (cancelled) return;
-      setBusy(false);
-      setPin("");
-      if (!r.success) return setError(r.error);
-      onDone(percent, { token: r.data.approval, by: approvers.find((a) => a.id === approver)?.shortName ?? "" });
-    });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pin]);
+  async function approve(approverId: string, pin: string): Promise<string | null> {
+    const r = await approveDiscount(approverId, pin, percent);
+    if (!r.success) return r.error;
+    onDone(percent, { token: r.data.approval, by: approvers.find((a) => a.id === approverId)?.shortName ?? "" });
+    return null;
+  }
 
   const presets = [...new Set([...PRESETS, limit])].sort((a, b) => a - b);
 
@@ -200,11 +187,7 @@ export function DiscountDialog({
           <button
             key={p}
             type="button"
-            onClick={() => {
-              setPercent(p);
-              setError(null);
-              setPin("");
-            }}
+            onClick={() => setPercent(p)}
             aria-pressed={percent === p}
             className={`${ui.chip} ${percent === p ? ui.chipOn : ui.chipOff}`}
           >
@@ -215,41 +198,7 @@ export function DiscountDialog({
       </div>
 
       {needsApproval ? (
-        approvers.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Подтверждать скидки пока некому: владелец отмечает таких людей в «Сотрудниках».
-          </p>
-        ) : (
-          <div className="mt-4">
-            <p className="mb-2 text-sm text-zinc-600">Кто подтверждает</p>
-            <div className="flex flex-wrap gap-2">
-              {approvers.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => {
-                    setApprover(a.id);
-                    setPin("");
-                    setError(null);
-                  }}
-                  aria-pressed={approver === a.id}
-                  className={`${ui.chip} ${approver === a.id ? "bg-lavender-600 text-white" : ui.chipOff}`}
-                >
-                  {a.shortName}
-                </button>
-              ))}
-            </div>
-            {approver && (
-              <div className="mt-4">
-                <PinDots length={4} filled={pin.length} />
-                <p className="mt-2 min-h-[1.25rem] text-center text-sm text-red-600" role="alert">
-                  {busy ? <span className="text-zinc-500">Проверяем…</span> : error}
-                </p>
-                <NumPad value={pin} onChange={(v) => !busy && setPin(v)} maxLength={4} pin />
-              </div>
-            )}
-          </div>
-        )
+        <ApproverPin approvers={approvers} onSubmit={approve} />
       ) : (
         <button type="button" onClick={() => onDone(percent, null)} className={`${ui.btnPrimary} mt-5 min-h-[52px] w-full`}>
           {percent ? `Дать скидку ${percent}%` : "Без скидки"}

@@ -102,6 +102,16 @@ export function checkTitle(c: Check): string {
   return parts.length > 1 ? `${first} и ещё ${parts.length - 1}` : first;
 }
 
+/** Всё содержимое чека словами — чтобы его можно было пробить заново. */
+export function checkContents(c: Check, index: ItemIndex): string {
+  const name = (itemId: string, qty: number) => `${index.get(itemId)?.title ?? "позиция"} × ${qty}`;
+  return [
+    ...c.vitrine.map((v) => `${v.title} с витрины`),
+    ...c.bouquets.map((b) => (b.stems.length ? `${b.title} (${b.stems.map((s) => name(s.itemId, s.qty)).join(", ")})` : `${b.title} без состава`)),
+    ...c.items.map((i) => name(i.itemId, i.qty)),
+  ].join("; ");
+}
+
 export function subtotal(c: Check, index: ItemIndex): number {
   return (
     c.bouquets.reduce((s, b) => s + bouquetPrice(b, index), 0) +

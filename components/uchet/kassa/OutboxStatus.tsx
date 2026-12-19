@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { recordSale } from "@/lib/uchet/pos-actions";
+import { recordSale, stuckSaleApprovers, writeOffStuckSale } from "@/lib/uchet/pos-actions";
 import { formatMoney } from "@/lib/uchet/format";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
-import { CloseButton, Panel } from "@/components/uchet/Overlay";
-import { SERVER_FAILURE, classifyFailure, readOutbox, removePending, setPendingError, useOutbox, type Pending } from "./outbox";
+import { CloseButton, Dialog, Panel } from "@/components/uchet/Overlay";
+import { ApproverPin } from "@/components/uchet/ApproverPin";
+import { SERVER_FAILURE, classifyFailure, offlineInput, readOutbox, removePending, setPendingError, useOutbox, type Pending } from "./outbox";
 
 const RETRY_MS = 20_000;
 const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Simferopol" });
@@ -19,8 +20,9 @@ let flushing: Promise<void> | null = null;
 /**
  * Значок в шапке учёта: «N продаж ждут отправки». Пока такие есть,
  * досылает их сам — при открытии, при появлении связи и раз в 20 секунд.
- * Продажа, которую сервер отклонил по делу (смена закрыта, букет уже
- * продан), сама не повторяется: её видно в панели с причиной.
+ * Продажа, которую сервер отклонил по делу (букет уже продан, способ оплаты
+ * выключен), сама не повторяется: её видно в панели с причиной. Убрать её
+ * можно только по PIN — и запись о ней остаётся у владельца.
  */
 export function OutboxStatus() {
   const router = useRouter();
@@ -28,6 +30,7 @@ export function OutboxStatus() {
   const pending = useOutbox();
   const [stale, setStale] = useState(false);
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<Pending | null>(null);
   const [sending, setSending] = useState(false);
   const mounted = useRef(true);
 
@@ -40,7 +43,7 @@ export function OutboxStatus() {
       let sent = 0;
       for (const p of queue) {
         try {
-          const r = await recordSale(p.input);
+          const r = await recordSale(offlineInput(p));
           if (r.success) {
             removePending(p.id);
             sent += 1;
@@ -90,7 +93,14 @@ export function OutboxStatus() {
     };
   }, [waiting, flush]);
 
-  if (!pending.length && !stale) return null;
+  // Очередь опустела — панель закрываем, иначе она сама всплыла бы при
+  // следующей продаже без связи.
+  const empty = !pending.length && !stale;
+  useEffect(() => {
+    if (empty) setOpen(false);
+  }, [empty]);
+
+  if (empty) return null;
 
   return (
     <>
@@ -102,14 +112,30 @@ export function OutboxStatus() {
       >
         {stale ? "Обновите страницу" : failed ? `Не прошло: ${failed}` : sending ? "Отправляем…" : `Ждут отправки: ${waiting}`}
       </button>
-      {open && <OutboxPanel pending={pending} stale={stale} sending={sending} onRetry={flush} onClose={() => setOpen(false)} />}
+      {removing ? (
+        <RemoveDialog sale={removing} onClose={() => setRemoving(null)} />
+      ) : (
+        open && <OutboxPanel pending={pending} stale={stale} sending={sending} onRetry={flush} onRemove={setRemoving} onClose={() => setOpen(false)} />
+      )}
     </>
   );
 }
 
-function OutboxPanel({ pending, stale, sending, onRetry, onClose }: { pending: Pending[]; stale: boolean; sending: boolean; onRetry: () => void; onClose: () => void }) {
-  const [confirm, setConfirm] = useState<string | null>(null);
-
+function OutboxPanel({
+  pending,
+  stale,
+  sending,
+  onRetry,
+  onRemove,
+  onClose,
+}: {
+  pending: Pending[];
+  stale: boolean;
+  sending: boolean;
+  onRetry: () => void;
+  onRemove: (sale: Pending) => void;
+  onClose: () => void;
+}) {
   return (
     <Panel label="Продажи без связи" onClose={onClose}>
       <div className="flex items-start justify-between gap-3 border-b border-zinc-200 p-5">
@@ -135,9 +161,12 @@ function OutboxPanel({ pending, stale, sending, onRetry, onClose }: { pending: P
             <li key={p.id} className={`rounded-xl p-4 ring-1 ring-inset ${p.error ? "bg-red-50 ring-red-200" : "ring-zinc-200"}`}>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-semibold tabular-nums">{formatMoney(p.amount)}</span>
-                <span className="text-sm text-zinc-500">в {timeFmt.format(new Date(p.savedAt))}</span>
+                <span className="text-sm text-zinc-500">
+                  в {timeFmt.format(new Date(p.savedAt))}
+                  {p.sellerName ? ` · ${p.sellerName}` : ""}
+                </span>
               </div>
-              <p className="text-sm text-zinc-600">Позиций в чеке: {p.input.lines.length}</p>
+              <p className="text-sm text-zinc-600">{p.title || `Позиций в чеке: ${p.input.lines.length}`}</p>
               {p.error ? (
                 <>
                   <p className="mt-1 text-sm text-red-800">Не прошло: {p.error}</p>
@@ -152,15 +181,9 @@ function OutboxPanel({ pending, stale, sending, onRetry, onClose }: { pending: P
                     >
                       Повторить
                     </button>
-                    {confirm === p.id ? (
-                      <button type="button" onClick={() => removePending(p.id)} className={`${ui.btnDanger} min-h-[38px] px-4`}>
-                        Да, убрать — проведу заново
-                      </button>
-                    ) : (
-                      <button type="button" onClick={() => setConfirm(p.id)} className={`${ui.btnGhost} min-h-[38px]`}>
-                        Убрать
-                      </button>
-                    )}
+                    <button type="button" onClick={() => onRemove(p)} className={`${ui.btnGhost} min-h-[38px]`}>
+                      Убрать по PIN
+                    </button>
                   </div>
                 </>
               ) : (
@@ -176,5 +199,83 @@ function OutboxPanel({ pending, stale, sending, onRetry, onClose }: { pending: P
         )}
       </div>
     </Panel>
+  );
+}
+
+/**
+ * Убрать чек, который не проходит. Без этого смену было бы не закрыть, а
+ * кнопка «Убрать» без спроса стирала бы продажу насовсем. Запись остаётся
+ * на сервере: владелец видит её в «Деньгах».
+ */
+function RemoveDialog({ sale, onClose }: { sale: Pending; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [access, setAccess] = useState<Awaited<ReturnType<typeof stuckSaleApprovers>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    stuckSaleApprovers().then(
+      (a) => !cancelled && setAccess(a),
+      () => !cancelled && setError("Сервер не ответил. Проверьте связь или войдите заново — чек останется на айпаде.")
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function remove(approverId: string | null, pin: string): Promise<string | null> {
+    const result = await writeOffStuckSale({
+      sale: offlineInput(sale),
+      amount: sale.amount,
+      title: sale.title || `Позиций в чеке: ${sale.input.lines.length}`,
+      reason: sale.error ?? "",
+      approverId,
+      pin,
+    });
+    if (!result.success) return result.error;
+    removePending(sale.id);
+    toast({
+      tone: "ok",
+      text: result.data.recorded ? "Этот чек уже был проведён — всё в порядке" : `Чек на ${formatMoney(sale.amount)} убран. Запись — у владельца в «Деньгах»`,
+    });
+    onClose();
+    router.refresh();
+    return null;
+  }
+
+  async function removeSelf() {
+    setBusy(true);
+    const problem = await remove(null, "").catch(() => "Нет связи — чек остался на айпаде");
+    setBusy(false);
+    setError(problem);
+  }
+
+  return (
+    <Dialog label="Убрать чек" onClose={onClose}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Убрать чек на {formatMoney(sale.amount)}</h2>
+          <p className="mt-0.5 text-sm text-zinc-500">
+            {timeFmt.format(new Date(sale.savedAt))}
+            {sale.sellerName ? ` · ${sale.sellerName}` : ""}
+          </p>
+        </div>
+        <CloseButton onClose={onClose} />
+      </div>
+      {sale.title && <p className="mt-3 text-sm text-zinc-800">{sale.title}</p>}
+      <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        В выручку и зарплату чек не войдёт. Если покупатель заплатил, пробейте продажу заново.
+      </p>
+      {error && <p className="mt-3 text-sm text-red-600" role="alert">{error}</p>}
+      {!access && !error && <p className="mt-4 text-sm text-zinc-500">Загружаем…</p>}
+      {access?.self && (
+        <button type="button" disabled={busy} onClick={removeSelf} className={`${ui.btnDanger} mt-4 min-h-[52px] w-full`}>
+          {busy ? "Убираем…" : "Убрать чек"}
+        </button>
+      )}
+      {access && !access.self && <ApproverPin approvers={access.approvers} onSubmit={remove} />}
+    </Dialog>
   );
 }

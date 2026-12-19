@@ -75,6 +75,8 @@ export type Summary = {
   sales: Sales | { error: string };
   /** Сколько из этого пришло с сайта. */
   site: { count: number; amount: number };
+  /** Чеки без связи, которые сервер не принял (048): в выручку не вошли. null — узнать не удалось. */
+  stuck: { count: number; amount: number } | null;
   /** Учёт запущен: основное место не «Тренировка». До запуска чеков магазина тут нет. */
   launched: boolean;
 };
@@ -234,14 +236,32 @@ async function sitePaid(from: string, to: string): Promise<SitePaid> {
 // Всё вместе
 // ---------------------------------------------------------------
 
+async function stuckSales(from: string, to: string, locations: string[]): Promise<{ count: number; amount: number }> {
+  if (!locations.length) return { count: 0, amount: 0 };
+  const { data, error } = await getSupabaseAdmin()
+    .from("pos_stuck_sales")
+    .select("amount")
+    .in("location_id", locations)
+    .gte("sold_at", dayStart(from))
+    .lt("sold_at", dayStart(addDays(to, 1)));
+  if (error) throw new Error(error.message);
+  return { count: (data ?? []).length, amount: (data ?? []).reduce((s, x) => s + num(x.amount), 0) };
+}
+
 export async function loadSummary(period: Period): Promise<Summary> {
   // Настоящее место «Магазин» есть с самого начала, просто до запуска
   // основное — «Тренировка». Запущен учёт = основное место не тренировочное.
   const [locations, main, site] = await Promise.all([realLocationIds(), getDefaultLocation(), sitePaid(period.from, period.to)]);
-  const sales = await loadSales(period.from, period.to, locations, site).catch((e: unknown) => {
-    const error = e instanceof Error ? e.message : String(e);
-    console.error(`[svodka] ${period.from}…${period.to}:`, error);
-    return { error };
-  });
-  return { period, today: studioDate(0), sales, site: { count: site.count, amount: site.amount }, launched: !main.isTraining };
+  const [sales, stuck] = await Promise.all([
+    loadSales(period.from, period.to, locations, site).catch((e: unknown) => {
+      const error = e instanceof Error ? e.message : String(e);
+      console.error(`[svodka] ${period.from}…${period.to}:`, error);
+      return { error };
+    }),
+    stuckSales(period.from, period.to, locations).catch((e: unknown) => {
+      console.error("[svodka] непрошедшие чеки:", e instanceof Error ? e.message : e);
+      return null;
+    }),
+  ]);
+  return { period, today: studioDate(0), sales, stuck, site: { count: site.count, amount: site.amount }, launched: !main.isTraining };
 }
