@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { href: "/admin/catalog", label: "Каталог", siteOnly: true },
   { href: "/admin/categories", label: "Категории", siteOnly: true },
   { href: "/admin/stories", label: "Сторис", siteOnly: true },
+  { href: "/admin/holidays", label: "Праздники", siteOnly: true },
   { href: "/admin/promo-codes", label: "Промокоды", siteOnly: true },
   { href: "/admin/analytics", label: "Метрики", siteOnly: true },
   { href: "/admin/broadcast", label: "Рассылка", siteOnly: true },

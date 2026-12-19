@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Caveat } from "next/font/google";
 import { FormField } from "@/components/ui/FormField";
@@ -8,6 +8,7 @@ import { inputClass } from "@/components/ui/input-styles";
 import { PhoneIcon, PinIcon } from "@/components/ui/Icons";
 import { trackEvent } from "@/lib/analytics/track";
 import { CONTACTS } from "@/lib/contacts";
+import { holidayOn } from "@/lib/holidays";
 import {
   CARD_OCCASIONS,
   CARD_TEXT_MAX,
@@ -59,6 +60,11 @@ export function CardMessageField({
   onAnonymousChange,
   errors,
 }: CardMessageFieldProps) {
+  // К празднику его поздравление стоит первым.
+  const occasions = useMemo(() => {
+    const card = holidayOn()?.card;
+    return card ? [card, ...CARD_OCCASIONS] : CARD_OCCASIONS;
+  }, []);
   const [picked, setPicked] = useState<{ label: string; index: number } | null>(null);
   // Свой текст человека, который подсказка затёрла, — чтобы его можно было вернуть.
   const [ownText, setOwnText] = useState<string | null>(null);
@@ -114,7 +120,7 @@ export function CardMessageField({
 
   function pickOccasion(label: string, phrases: string[]) {
     const index = picked?.label === label ? (picked.index + 1) % phrases.length : 0;
-    const isHint = CARD_OCCASIONS.some((o) => o.phrases.includes(value));
+    const isHint = occasions.some((o) => o.phrases.includes(value));
     if (value.trim() && !isHint) setOwnText(value);
     setPicked({ label, index });
     trackEvent("button_click", `Открытка: ${label}`);
@@ -141,7 +147,7 @@ export function CardMessageField({
 
       <p className="mt-4 font-body text-xs text-ink/50">Не знаете, что написать? Выберите повод:</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {CARD_OCCASIONS.map((o) => {
+        {occasions.map((o) => {
           const active = picked?.label === o.label;
           return (
             <button

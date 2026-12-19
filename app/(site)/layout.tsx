@@ -4,6 +4,8 @@ import { CartProvider } from "@/components/cart/CartProvider";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { LocalBusinessSchema } from "@/components/seo/LocalBusinessSchema";
 import { DevNoticePopup } from "@/components/info/DevNoticePopup";
+import { PreviewBar } from "@/components/holiday/PreviewBar";
+import { activeHoliday } from "@/lib/holiday-now";
 
 /**
  * Обвязка магазина: шапка, подвал, корзина, разметка для поисковиков.
@@ -13,16 +15,20 @@ import { DevNoticePopup } from "@/components/info/DevNoticePopup";
  * корзину. Теперь она только у страниц сайта; учёт (/uchet) живёт в своей
  * группе со своим каркасом. Адреса страниц от группы не меняются.
  */
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const { holiday, preview } = await activeHoliday();
+  const winter = holiday?.look === "winter";
+
   return (
     <>
       <LocalBusinessSchema />
       <CartProvider>
-        <Header />
+        <Header hat={winter} />
         <main>{children}</main>
-        <Footer />
+        <Footer snow={winter} />
         <CartDrawer />
         <DevNoticePopup />
+        {preview && <PreviewBar name={holiday?.name ?? "Обычный вид"} />}
       </CartProvider>
     </>
   );

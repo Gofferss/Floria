@@ -12,6 +12,7 @@ import {
   CloseIcon,
 } from "@/components/ui/Icons";
 import { useCart } from "@/components/cart/CartProvider";
+import { SantaHat } from "@/components/holiday/Ornaments";
 import { trackEvent } from "@/lib/analytics/track";
 
 const NAV_LINKS = [
@@ -33,9 +34,11 @@ const bonusFormatter = new Intl.NumberFormat("ru-RU", {
 type HeaderViewProps = {
   isLoggedIn: boolean;
   bonusBalance: number | null;
+  /** Новогодний колпак на логотипе. */
+  hat?: boolean;
 };
 
-export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
+export function HeaderView({ isLoggedIn, bonusBalance, hat = false }: HeaderViewProps) {
   const router = useRouter();
   // В админке у верхнего края закреплено её собственное меню (AdminNav). Две
   // закреплённые шапки ложились одна на другую, и от меню админки торчал
@@ -59,17 +62,19 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
       {/* grid вместо flex+justify-between: три чёткие колонки —
           логотип (auto) / навигация (1fr, центрируется) / поиск+иконки (auto) */}
       <div className="mx-auto grid h-20 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-6 px-4 sm:px-6 lg:px-8">
-        {/* Логотип — горизонтальная версия. Раньше был lg:h-[70px] — почти
-            во всю высоту 80px-шапки, из-за чего навигации не хватало места
-            и пункты меню переносились на вторую строку. */}
-        <Link href="/" className="flex shrink-0 items-center">
+        {/* Логотип — горизонтальная версия. max-w-none обязателен: иначе на
+            экранах 1024–1280 колонка сетки сжимала картинку по ширине, и
+            логотип выходил сплющенным. Место под него там освобождает поиск,
+            свёрнутый в значок. */}
+        <Link href="/" className="relative flex shrink-0 items-center">
+          {hat && <SantaHat className="absolute -right-4 -top-3 z-10 w-8 rotate-[14deg] drop-shadow-sm sm:-top-3.5 sm:w-9" />}
           <Image
             src="/logo.png"
             alt="Floria — студия цветов"
             width={260}
             height={70}
             priority
-            className="h-9 w-auto sm:h-11 lg:h-12"
+            className="h-9 w-auto max-w-none sm:h-11 lg:h-9 xl:h-12"
           />
         </Link>
 
@@ -90,12 +95,12 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
 
         {/* Поиск + иконки — справа */}
         <div className="flex items-center justify-end gap-2 sm:gap-3">
-          {/* Поиск — десктоп, всегда виден. Ширина растёт постепенно
-              (160px → 180px → 320px), а не сразу занимает 320px на lg,
-              где и так тесно логотипу, навигации и иконкам одновременно. */}
+          {/* Поиск — строкой на планшете и широком экране. Между ними
+              (1024–1280) в шапке уже меню, и строка сжимала логотип, —
+              там поиск открывается значком, как на телефоне. */}
           <form
             onSubmit={handleSearchSubmit}
-            className="relative hidden w-full max-w-[160px] md:block lg:max-w-[180px] xl:max-w-xs"
+            className="relative hidden w-full max-w-[160px] md:block lg:hidden xl:block xl:max-w-xs"
           >
             <label className="relative block">
               <span className="sr-only">Поиск по каталогу</span>
@@ -114,7 +119,7 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
           <button
             type="button"
             onClick={() => setSearchOpen((v) => !v)}
-            className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-full text-ink transition hover:bg-lavender-50"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink transition hover:bg-lavender-50 md:hidden lg:inline-flex xl:hidden"
             aria-label="Открыть поиск"
           >
             <SearchIcon className="h-5 w-5" />
@@ -151,7 +156,7 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
                 Кабинет
               </span>
               {bonusLabel && (
-                <span className="font-body text-[11px] font-medium text-gold-600">
+                <span className="whitespace-nowrap font-body text-[11px] font-medium text-gold-600">
                   {bonusLabel}
                 </span>
               )}
@@ -180,7 +185,7 @@ export function HeaderView({ isLoggedIn, bonusBalance }: HeaderViewProps) {
 
       {/* Поисковая строка — раскрывается на мобильных */}
       {searchOpen && (
-        <div className="md:hidden border-t border-lavender-100 px-4 py-3">
+        <div className="border-t border-lavender-100 px-4 py-3 md:hidden lg:block xl:hidden">
           <form onSubmit={handleSearchSubmit}>
             <label className="relative block">
               <span className="sr-only">Поиск по каталогу</span>

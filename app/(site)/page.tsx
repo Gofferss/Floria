@@ -3,12 +3,16 @@ import { Hero } from "@/components/home/Hero";
 import { CategoryGrid } from "@/components/home/CategoryGrid";
 import { BlogPreview } from "@/components/home/BlogPreview";
 import { SectionDivider } from "@/components/ui/SectionDivider";
+import { HolidayCollection } from "@/components/holiday/HolidayCollection";
+import { activeHoliday } from "@/lib/holiday-now";
 
 // Главная собирается заранее. Раз в 10 минут она пересобирается, иначе букеты
 // не по сезону и новые истории дожидались бы следующей выкладки сайта.
 export const revalidate = 600;
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { holiday } = await activeHoliday();
+
   return (
     // Один градиент на всю главную (.home-canvas в globals.css). До этого
     // фон был у каждой секции свой, и на стыках проступал шов: блок
@@ -22,7 +26,8 @@ export default function HomePage() {
 
       {/* Истории переехали внутрь Hero — под текст и фото букета, как на
           макете. Отдельной секции между хиро и категориями больше нет. */}
-      <Hero />
+      <Hero holiday={holiday} />
+      {holiday && <HolidayCollection holiday={holiday} />}
       <SectionDivider />
       <CategoryGrid />
       <SectionDivider />

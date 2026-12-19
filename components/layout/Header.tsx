@@ -11,7 +11,7 @@ function toNumber(value: number | string | null | undefined): number {
  * Серверная обёртка над HeaderView: раньше бонусы в шапке были захардкожены
  * ("Бонусы: 480" всегда). Теперь — баланс из карточки клиента.
  */
-export async function Header() {
+export async function Header({ hat = false }: { hat?: boolean }) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -29,5 +29,5 @@ export async function Header() {
     bonusBalance = toNumber(customer?.bonus_balance);
   }
 
-  return <HeaderView isLoggedIn={!!user} bonusBalance={bonusBalance} />;
+  return <HeaderView isLoggedIn={!!user} bonusBalance={bonusBalance} hat={hat} />;
 }

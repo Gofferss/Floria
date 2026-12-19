@@ -75,12 +75,16 @@ function handleError(context: string, error: { message: string } | null): boolea
   return true;
 }
 
+/** Статью с будущей датой показываем, когда дата наступит: так её можно подготовить заранее. */
+const nowIso = () => new Date().toISOString();
+
 /** Все опубликованные статьи, свежие сверху */
 export async function getPublishedPosts(): Promise<BlogPost[]> {
   const { data, error } = await supabase
     .from("blog_posts")
     .select(POST_SELECT)
     .eq("is_published", true)
+    .lte("published_at", nowIso())
     .order("published_at", { ascending: false });
 
   if (handleError("getPublishedPosts", error) || !data) return [];
@@ -94,6 +98,7 @@ export async function getPostBySlug(slug: string): Promise<BlogPost | null> {
     .select(POST_SELECT)
     .eq("slug", slug)
     .eq("is_published", true)
+    .lte("published_at", nowIso())
     .maybeSingle();
 
   if (handleError(`getPostBySlug(${slug})`, error) || !data) return null;
@@ -105,7 +110,8 @@ export async function getPublishedSlugs(): Promise<string[]> {
   const { data, error } = await supabase
     .from("blog_posts")
     .select("slug")
-    .eq("is_published", true);
+    .eq("is_published", true)
+    .lte("published_at", nowIso());
 
   if (handleError("getPublishedSlugs", error) || !data) return [];
   return data.map((row) => row.slug as string);

@@ -161,3 +161,91 @@ textarea,
     font-size: 16px;
   }
 }
+
+/* ================================================================
+   Праздничные версии (lib/holidays.ts). Цвет главного блока задаёт
+   data-look, украшения — классы holiday-*.
+   ================================================================ */
+[data-look="winter"] {
+  background:
+    radial-gradient(60% 70% at 78% 42%, rgba(245, 231, 163, 0.28), transparent 70%),
+    radial-gradient(50% 60% at 8% 90%, rgba(205, 178, 237, 0.35), transparent 70%),
+    linear-gradient(180deg, #2a1c48 0%, #46336f 48%, #7b5fb0 100%);
+}
+[data-look="romance"] {
+  background:
+    radial-gradient(55% 70% at 80% 35%, rgba(255, 190, 200, 0.4), transparent 70%),
+    linear-gradient(160deg, #6a1229 0%, #a52a48 50%, #d4637f 100%);
+}
+[data-look="spring"] {
+  background:
+    radial-gradient(50% 60% at 12% 20%, rgba(255, 255, 255, 0.85), transparent 70%),
+    linear-gradient(130deg, #fdf1c7 0%, #fbdfe9 48%, #dfcef4 100%);
+}
+[data-look="autumn"] {
+  background:
+    radial-gradient(50% 60% at 85% 20%, rgba(255, 255, 255, 0.7), transparent 70%),
+    linear-gradient(130deg, #fbe7c4 0%, #f6d9c8 50%, #e5d6f2 100%);
+}
+
+.holiday-fall {
+  container-type: size;
+}
+.holiday-bit {
+  position: absolute;
+  top: -30px;
+  will-change: transform;
+  animation: holiday-fall linear infinite;
+}
+@keyframes holiday-fall {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--drift), calc(100cqh + 60px), 0) rotate(var(--spin));
+  }
+}
+
+.holiday-garland {
+  height: 84px;
+}
+.holiday-garland-layer {
+  position: absolute;
+  inset: -6px 0 0;
+  background-repeat: repeat-x;
+  background-position: center top;
+  background-size: 480px auto;
+}
+@media (min-width: 1024px) {
+  .holiday-garland {
+    height: 130px;
+  }
+  .holiday-garland-layer {
+    background-size: 720px auto;
+  }
+}
+.holiday-lights {
+  animation: holiday-lights 3.2s ease-in-out infinite;
+}
+.holiday-lights-2 {
+  animation-delay: -1.6s;
+}
+@keyframes holiday-lights {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-bit {
+    animation: none;
+    top: var(--rest);
+  }
+  .holiday-lights {
+    animation: none;
+  }
+}

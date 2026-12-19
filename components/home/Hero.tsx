@@ -5,6 +5,10 @@ import { StoriesRail } from "@/components/home/StoriesRail";
 import { TrackedLink } from "@/components/analytics/TrackedLink";
 import { HeroShuffle } from "@/components/home/HeroShuffle";
 import { getHeroPool, formatPrice } from "@/components/home/heroProducts";
+import { holidayProducts } from "@/components/holiday/holidayProducts";
+import { HolidayFall } from "@/components/holiday/HolidayFall";
+import { Bow, Garland, HeroEdge } from "@/components/holiday/Ornaments";
+import { countdown, type Holiday } from "@/lib/holidays";
 
 // ================================================================
 // Главный блок.
@@ -49,33 +53,58 @@ const FRAMES = [
 /** Сколько букетов в запасе у каждого окна: 6³ — больше двухсот разных троек. */
 const PER_SLOT = 6;
 
-export async function Hero() {
-  const pool = await getHeroPool(FRAMES.length, PER_SLOT);
+export async function Hero({ holiday = null }: { holiday?: Holiday | null }) {
+  // В праздник в окнах — букеты к нему, если их хватает на все три окна.
+  const festive = holiday ? await holidayProducts(holiday) : null;
+  const enough = festive && festive.products.length >= FRAMES.length ? festive.products : undefined;
+  const pool = await getHeroPool(FRAMES.length, PER_SLOT, enough);
+
+  // На тёмном фоне (Новый год, 14 февраля) текст светлый.
+  const dark = holiday?.look === "winter" || holiday?.look === "romance";
+  const winter = holiday?.look === "winter";
 
   return (
     <section className="relative">
-      <HeroBotanicals />
+      {!holiday && <HeroBotanicals />}
 
-      <div className="relative z-20 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,44%)_1fr] lg:gap-12 lg:px-8 lg:pt-20">
+      {/* В праздник у блока свой фон, поэтому снизу нужен запас под сугроб. */}
+      <div data-look={holiday?.look} className={holiday ? "relative z-10 pb-20 sm:pb-28 lg:pb-32" : undefined}>
+      {holiday && (
+        <>
+          <HolidayFall look={holiday.look} />
+          {winter && <Garland />}
+          <HeroEdge snow={winter} />
+        </>
+      )}
+      <div
+        className={`relative z-20 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,44%)_1fr] lg:gap-12 lg:px-8 ${
+          winter ? "pt-24 sm:pt-28 lg:pt-36" : "pt-10 sm:pt-14 lg:pt-20"
+        }`}
+      >
         <div className="animate-fade-up">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/70 px-4 py-1.5 font-display text-[11px] font-semibold uppercase tracking-widest text-gold-700 ring-1 ring-gold-400/30 sm:text-xs">
-            Симферополь
+          <span
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 font-display text-[11px] font-semibold uppercase tracking-widest ring-1 sm:text-xs ${
+              dark ? "bg-white/15 text-gold-300 ring-white/25" : "bg-white/70 text-gold-700 ring-gold-400/30"
+            }`}
+          >
+            {holiday ? countdown(holiday) : "Симферополь"}
           </span>
 
-          <h1 className="mt-5 font-display text-4xl font-bold leading-[1.08] text-ink sm:text-5xl">
-            Букет, который
+          <h1 className={`mt-5 font-display text-4xl font-bold leading-[1.08] sm:text-5xl ${dark ? "text-white" : "text-ink"}`}>
+            {holiday ? holiday.title[0] : "Букет, который"}
             <br />
-            <span className="text-gold-700">не стыдно вручить</span>
+            <span className={dark ? "text-gold-300" : "text-gold-700"}>{holiday ? holiday.title[1] : "не стыдно вручить"}</span>
           </h1>
 
-          <p className="mt-5 max-w-md font-body text-base leading-relaxed text-ink/70">
-            Авторская сборка из свежей срезки. Привезём сегодня — курьером по
-            городу или заберёте сами из студии на Киевской.
+          <p className={`mt-5 max-w-md font-body text-base leading-relaxed ${dark ? "text-white/85" : "text-ink/70"}`}>
+            {holiday
+              ? holiday.lead
+              : "Авторская сборка из свежей срезки. Привезём сегодня — курьером по городу или заберёте сами из студии на Киевской."}
           </p>
 
           <ul className="mt-6 space-y-2">
             {PROMISES.map((text) => (
-              <li key={text} className="flex items-center gap-2.5 font-body text-sm text-ink/75">
+              <li key={text} className={`flex items-center gap-2.5 font-body text-sm ${dark ? "text-white/85" : "text-ink/75"}`}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold-400" aria-hidden="true" />
                 {text}
               </li>
@@ -84,9 +113,11 @@ export async function Hero() {
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <TrackedLink
-              href="/catalog"
+              href={enough && festive ? festive.href : "/catalog"}
               eventTarget="Выбрать букет (hero)"
-              className="group inline-flex items-center gap-2 rounded-full bg-lavender-600 px-8 py-4 font-display text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition hover:bg-lavender-700"
+              className={`group inline-flex items-center gap-2 rounded-full px-8 py-4 font-display text-sm font-semibold uppercase tracking-wide shadow-sm transition ${
+                dark ? "bg-gold-400 text-plum-900 hover:bg-gold-300" : "bg-lavender-600 text-white hover:bg-lavender-700"
+              }`}
             >
               Выбрать букет
               <ArrowRightIcon className="h-4 w-4 transition group-hover:translate-x-0.5" />
@@ -94,7 +125,9 @@ export async function Hero() {
             <TrackedLink
               href="/delivery"
               eventTarget="Условия доставки (hero)"
-              className="font-display text-sm font-medium text-ink/70 underline decoration-lavender-300 decoration-2 underline-offset-4 transition hover:text-ink"
+              className={`font-display text-sm font-medium underline decoration-lavender-300 decoration-2 underline-offset-4 transition ${
+                dark ? "text-white/85 hover:text-white" : "text-ink/70 hover:text-ink"
+              }`}
             >
               Условия доставки
             </TrackedLink>
@@ -105,6 +138,9 @@ export async function Hero() {
           <div className="grid grid-cols-3 gap-3 sm:gap-4">
             {pool.map((candidates, i) => (
               <div key={i} data-hero-slot="" className={`relative ${FRAMES[i] ?? FRAMES[0]}`}>
+                {winter && i === 1 && (
+                  <Bow className="pointer-events-none absolute -left-5 -top-6 z-10 w-16 -rotate-[24deg] drop-shadow-lg sm:-left-9 sm:-top-9 sm:w-28" />
+                )}
                 {candidates.map((photo, j) => (
                   // Какой букет открыть, решает HeroShuffle ещё до отрисовки,
                   // поэтому hidden в браузере может не совпасть с серверным.
@@ -149,10 +185,11 @@ export async function Hero() {
           </div>
         )}
       </div>
+      </div>
 
       {/* Истории — нижняя строка хиро-блока. Сетка выше двухколоночная, а
           ряд кружков должен идти во всю ширину, поэтому он вынесен из неё. */}
-      <div className="relative z-20 mx-auto max-w-7xl px-4 pb-10 pt-10 sm:px-6 sm:pb-14 lg:px-8 lg:pb-16">
+      <div className={`relative z-20 mx-auto max-w-7xl px-4 pb-10 sm:px-6 sm:pb-14 lg:px-8 lg:pb-16 ${holiday ? "" : "pt-10"}`}>
         <StoriesRail />
       </div>
     </section>

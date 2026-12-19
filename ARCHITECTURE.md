@@ -32,6 +32,9 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 - Страницы сайта собираются на каждый запрос: шапка читает cookie входа
   (`components/layout/Header.tsx`), поэтому `revalidate` на страницах сейчас не
   действует.
+- Праздничный вид выбирается при каждом запросе по дате в Симферополе
+  (`lib/holidays.ts`, `lib/holiday-now.ts`), украшения — `components/holiday`.
+  Предпросмотр сотрудника — cookie `floria_look` на час.
 
 ## Путь заказа с сайта
 
@@ -149,7 +152,8 @@ Supabase (Postgres, вход, хранилище файлов). Отдельно
 - Оплата: `VTB_API_BASE`, `VTB_TOKEN_URL`, `VTB_CLIENT_ID`,
   `VTB_CLIENT_SECRET`, `VTB_MERCHANT_AUTH`, `VTB_TAX_TYPE`, `ONLINE_PAYMENT`,
   `NODE_EXTRA_CA_CERTS`
-- Прочее: `DADATA_API_KEY`, `N8N_ORDER_WEBHOOK_URL`
+- Прочее: `DADATA_API_KEY`, `N8N_ORDER_WEBHOOK_URL`, `HOLIDAY_LOOK` (`off`
+  выключает праздничные версии; можно не задавать)
 
 Код их больше не читает: `TPAY_SECRET_KEY`, `SBP_MERCHANT_ID`,
 `N8N_PAYMENT_WEBHOOK_URL`, `CATALOG_SYNC_SECRET`, `POSIFLORA_*`.

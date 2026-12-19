@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TelegramIcon } from "@/components/ui/Icons";
 import { CONTACTS } from "@/lib/contacts";
+import { FooterSnow } from "@/components/holiday/Ornaments";
 
 const NAV_LINKS = [
   { href: "/catalog", label: "Букеты" },
@@ -11,9 +12,10 @@ const NAV_LINKS = [
   { href: "/contacts", label: "Контакты" },
 ];
 
-export function Footer() {
+export function Footer({ snow = false }: { snow?: boolean }) {
   return (
-    <footer className="bg-plum-900 pt-16 pb-8 text-lavender-100">
+    <footer className={`relative bg-plum-900 pb-8 text-lavender-100 ${snow ? "pt-24" : "pt-16"}`}>
+      {snow && <FooterSnow />}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           {/* Логотип + соцсети */}
