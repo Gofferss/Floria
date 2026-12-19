@@ -4,8 +4,10 @@ import { getCategories } from "@/lib/categories";
 import { getPriceBounds, getProducts } from "@/lib/products";
 
 export const metadata: Metadata = {
-  title: "Каталог — Floria",
-  description: "Авторские букеты, тюльпаны, свадебная флористика и цветочная подписка от студии Floria.",
+  title: "Букеты с доставкой по Симферополю — каталог студии Floria",
+  description:
+    "Авторские букеты и монобукеты с ценами и фото. Доставка по Симферополю в день заказа, самовывоз с Киевской бесплатно.",
+  alternates: { canonical: "/catalog" },
 };
 
 // Каталог правят в админке — перегенерируем

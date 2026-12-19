@@ -228,7 +228,7 @@ export function CardMessageField({
 
       <div className="mx-auto mt-1.5 flex max-w-[400px] items-start justify-between gap-3 font-body text-xs">
         {over || errors.text ? (
-          <p className="text-red-600">{errors.text ?? `Открытка вмещает ${CARD_TEXT_MAX} символов — сократите текст`}</p>
+          <p data-field-error className="text-red-600">{errors.text ?? `Открытка вмещает ${CARD_TEXT_MAX} символов — сократите текст`}</p>
         ) : (
           <p className="text-ink/40">Почерк будет живой — это только пример.</p>
         )}

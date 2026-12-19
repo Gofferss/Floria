@@ -50,10 +50,10 @@ export async function findChatIdByPhone(rawPhone: string | null): Promise<number
   return typeof chatId === "number" ? chatId : null;
 }
 
-async function findChatIdForOrder(orderId: string): Promise<{ chatId: number; orderNumber: string } | null> {
+async function findChatIdForOrder(orderId: string): Promise<{ chatId: number; orderNumber: string; isPickup: boolean } | null> {
   const { data: order } = await getSupabaseAdmin()
     .from("orders")
-    .select("order_number, customer_phone")
+    .select("order_number, customer_phone, is_pickup")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -62,7 +62,7 @@ async function findChatIdForOrder(orderId: string): Promise<{ chatId: number; or
   const chatId = await findChatIdByPhone(order.customer_phone as string);
   if (chatId === null) return null;
 
-  return { chatId, orderNumber: order.order_number as string };
+  return { chatId, orderNumber: order.order_number as string, isPickup: order.is_pickup === true };
 }
 
 /**
@@ -72,16 +72,31 @@ async function findChatIdForOrder(orderId: string): Promise<{ chatId: number; or
  * «готов» и «отменён» требуют разговора, а не автоматического сообщения.
  * Сообщение без пользы приучает не читать бота вовсе.
  */
-const STATUS_MESSAGES: Record<string, (n: string) => string> = {
+const STATUS_MESSAGES: Record<string, (n: string, isPickup: boolean) => string> = {
   confirmed: (n) =>
     `✅ Заказ <b>${n}</b> подтверждён.\n\nМы всё проверили и взяли его в работу. Напишем, когда флорист начнёт собирать букет.`,
   assembling: (n) =>
     `💐 Собираем ваш букет по заказу <b>${n}</b>.\n\nКак только будет готов — пришлём фотографию, чтобы вы увидели его до доставки.`,
   delivering: (n) =>
     `🚗 Заказ <b>${n}</b> уже в пути.\n\nКурьер свяжется с получателем перед вручением.`,
-  completed: (n) =>
-    `🎉 Заказ <b>${n}</b> доставлен.\n\nСпасибо, что выбрали нас. Хорошего дня!`,
+  completed: (n, isPickup) =>
+    `🎉 Заказ <b>${n}</b> ${isPickup ? "выдан" : "доставлен"}.\n\nСпасибо, что выбрали нас. Хорошего дня!`,
 };
+
+/** Оплата прошла — подтверждаем сразу, не дожидаясь, пока студия сменит этап. */
+export async function notifyCustomerAboutPayment(orderId: string): Promise<void> {
+  await refreshOrderWidget(orderId);
+  try {
+    const target = await findChatIdForOrder(orderId);
+    if (!target) return;
+    await sendMessage(
+      target.chatId,
+      `💰 Заказ <b>${target.orderNumber}</b> оплачен, спасибо!\n\nПередали его флористу. Напишем, когда начнём собирать букет.`
+    );
+  } catch (error) {
+    console.error(`[notifyCustomerAboutPayment] заказ ${orderId}:`, error);
+  }
+}
 
 export async function notifyCustomerAboutStatus(orderId: string, status: string): Promise<void> {
   // Живая карточка заказа меняется при любом этапе, в том числе молчаливом
@@ -94,7 +109,7 @@ export async function notifyCustomerAboutStatus(orderId: string, status: string)
   try {
     const target = await findChatIdForOrder(orderId);
     if (!target) return;
-    await sendMessage(target.chatId, build(target.orderNumber));
+    await sendMessage(target.chatId, build(target.orderNumber, target.isPickup));
   } catch (error) {
     // Уведомление вторично: заказ и его статус уже сохранены в базе.
     console.error(`[notifyCustomerAboutStatus] заказ ${orderId}:`, error);
@@ -170,7 +185,7 @@ export async function askForReview(orderId: string): Promise<boolean> {
 
     await sendMessage(
       target.chatId,
-      `Здравствуйте! Вчера мы доставили ваш заказ <b>${target.orderNumber}</b>.\n\n` +
+      `Здравствуйте! Недавно ${target.isPickup ? "вы забрали" : "мы доставили"} ваш заказ <b>${target.orderNumber}</b>.\n\n` +
         `Всё ли понравилось?\n\n` +
         `Если да — нам очень поможет ваш отзыв на Яндекс.Картах: ${CONTACTS.yandexReviewUrl}\n\n` +
         `Если что-то не так — просто ответьте на это сообщение, разберёмся.`
@@ -327,7 +342,7 @@ export async function confirmOrderToCustomer(
       `Спасибо! Мы приняли заказ <b>${target.orderNumber}</b>.\n\n` +
       `${details.isPickup ? "🏪 Самовывоз" : "🚗 Доставка"}: ${when}, ${details.timeLabel}\n` +
       `💰 К оплате: ${details.total} ₽\n\n` +
-      `Скоро свяжемся, чтобы подтвердить детали. Здесь же пришлём фото собранного букета до выезда курьера.`;
+      `Скоро свяжемся, чтобы подтвердить детали. Здесь же пришлём фото собранного букета${details.isPickup ? "" : " до выезда курьера"}.`;
 
     // Живая карточка с этим же текстом в подписи; не вышло — обычное сообщение.
     if (await sendOrderWidget(orderId, target.chatId, `${text}\n\nКарточка выше обновляется сама — этап заказа виден в ней.`)) return;

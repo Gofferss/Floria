@@ -142,10 +142,28 @@ export type PaymentBasketItem = {
   quantity: number;
   /** Цена за единицу в рублях. */
   price: number;
+  /** Товар или услуга (доставка) — признак предмета расчёта в чеке. */
+  kind: "goods" | "service";
 };
 
+/** Признак предмета расчёта для чека: 1 — товар, 4 — услуга. */
+const PAYMENT_SUBJECT: Record<PaymentBasketItem["kind"], number> = { goods: 1, service: 4 };
+
+/** Единица измерения в чеке: 0 — штука. Обязательна по ФФД 1.2, именно числом. */
+const PIECE = 0;
+
+/**
+ * Сколько НДС внутри цены — обязательное поле чека. Без НДС — ноль.
+ * У ставки vat5 и расчётной vat105 процент один и тот же.
+ */
+function taxSum(amount: number, type: string): number {
+  const code = Number(type.replace("vat", "")) || 0;
+  const rate = code > 100 ? code - 100 : code;
+  return money((amount * rate) / (100 + rate));
+}
+
 export type CreatePaymentInput = {
-  /** Наш номер заказа. Запрос идемпотентный: повтор с тем же значением вернёт уже созданный ордер. */
+  /** Номер платежа (lib/payments/gateway-id.ts). Запрос идемпотентный: повтор с тем же значением вернёт уже созданный ордер. */
   orderId: string;
   orderName: string;
   amount: number;
@@ -245,6 +263,7 @@ export async function createPaymentOrder(input: CreatePaymentInput): Promise<Cre
   // наша прихоть, так требует шлюз: на объект он отвечает 422. Проверено
   // запросами к песочнице (scripts/vtb-probe-bundle.mjs).
   if (input.customerEmail) {
+    const tax = taxType();
     body.bundle = {
       fiscalInfo: { clientEmail: input.customerEmail },
       items: input.items.map((item, index) => ({
@@ -253,7 +272,11 @@ export async function createPaymentOrder(input: CreatePaymentInput): Promise<Cre
         price: money(item.price),
         quantity: item.quantity,
         amount: money(item.price * item.quantity),
-        taxParams: { taxType: taxType() },
+        measure: PIECE,
+        taxParams: { taxType: tax, taxSum: taxSum(item.price * item.quantity, tax) },
+        // Платят до того, как букет передан, — для чека это предоплата 100%.
+        paymentType: "full_prepayment",
+        paymentSubject: PAYMENT_SUBJECT[item.kind],
       })),
     };
   }
@@ -305,6 +328,14 @@ export async function getPaymentOrder(orderId: string): Promise<PaymentOrderStat
     amount: object?.amount?.value ?? 0,
     changedAt: object?.status?.changedAt ?? null,
   };
+}
+
+/**
+ * Закрыть ссылку на оплату: заказ отменили или деньги взяли иначе. Банк
+ * разрешает это, только пока по платежу ничего не происходило.
+ */
+export async function cancelPaymentOrder(orderId: string, reason: string): Promise<void> {
+  await vtbFetch(`/v1/orders/${encodeURIComponent(orderId)}/cancel`, { method: "POST", body: { cancelReason: reason } });
 }
 
 /** Статусы ордера ВТБ, означающие "деньги получены". */

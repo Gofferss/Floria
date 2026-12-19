@@ -74,7 +74,7 @@ export function DeliveryList({ days }: { days: { title: string; stops: PlanStop[
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-display text-lg font-semibold tabular-nums">
                         <span className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-sm text-white">{i + 1}</span>
-                        {s.timeFrom ?? "в течение дня"}
+                        {s.timeFrom ?? (s.source === "site" ? "срочно" : "в течение дня")}
                         {s.timeTo ? `–${s.timeTo}` : ""}
                       </p>
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "ready" ? "bg-emerald-50 text-emerald-800" : "bg-zinc-100 text-zinc-700"}`}>

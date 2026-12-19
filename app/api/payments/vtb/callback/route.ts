@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getPaymentOrder, PAID_STATUSES } from "@/lib/payments/vtb";
 import { confirmPaidOrder } from "@/lib/payments/confirm";
+import { orderNumberFromGatewayId } from "@/lib/payments/gateway-id";
 
 export const runtime = "nodejs";
 
@@ -61,15 +62,16 @@ export async function POST(request: Request) {
   // Уведомления не подписаны, адрес может дёргать кто угодно — и каждый
   // запрос стоил бы обращения к банку (песочница отвечает 429 на частые).
   // Поэтому в банк спрашиваем только про наш неоплаченный заказ: номер
-  // нашего вида (FL-…, см. generateOrderNumber) и такой заказ в базе есть.
-  if (typeof orderId !== "string" || !/^FL-[A-Z0-9]{6,24}$/.test(orderId)) {
+  // нашего вида (FL-… или FL-…-2, см. gateway-id.ts) и такой заказ в базе есть.
+  const orderNumber = typeof orderId === "string" ? orderNumberFromGatewayId(orderId) : null;
+  if (!orderNumber) {
     console.warn("[vtb-callback] номер не нашего вида — пропускаю");
     return NextResponse.json({ received: true }, { status: 200 });
   }
   const { data: known, error: knownError } = await getSupabaseAdmin()
     .from("orders")
-    .select("payment_status")
-    .eq("order_number", orderId)
+    .select("payment_status, payment_provider_id")
+    .eq("order_number", orderNumber)
     .maybeSingle();
   if (knownError) {
     // База не ответила — не теряем уведомление молча: сверка раз в 5 минут
@@ -77,7 +79,9 @@ export async function POST(request: Request) {
     console.error(`[vtb-callback] заказ ${orderId}: база не ответила:`, knownError.message);
     return NextResponse.json({ received: false }, { status: 503 });
   }
-  if (!known || known.payment_status === "paid") {
+  // Оплачен по этой же ссылке — повтор, выходим. Оплачен вручную или по
+  // другой ссылке — проверяем: деньги могли прийти второй раз.
+  if (!known || (known.payment_status === "paid" && known.payment_provider_id === orderId)) {
     return NextResponse.json({ received: true }, { status: 200 });
   }
 
@@ -95,11 +99,11 @@ export async function POST(request: Request) {
       await getSupabaseAdmin()
         .from("orders")
         .update({ payment_checked_at: new Date().toISOString() })
-        .eq("order_number", orderId);
+        .eq("order_number", orderNumber);
       return NextResponse.json({ received: true }, { status: 200 });
     }
 
-    await confirmPaidOrder(orderId, state.amount);
+    await confirmPaidOrder(orderNumber, state.amount, { via: "bank", gatewayId: orderId });
     return NextResponse.json({ received: true }, { status: 200 });
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);

@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { useCart } from "@/components/cart/CartProvider";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCart, type CartItem } from "@/components/cart/CartProvider";
+import { checkCart } from "@/lib/actions/cart";
+import { PayOrderButton } from "@/components/account/PayOrderButton";
+import { BotInvite } from "@/components/checkout/BotInvite";
 import { createSupabaseBrowserClient } from "@/lib/auth/client";
 import { ContactFields } from "@/components/checkout/ContactFields";
 import { RecipientFields } from "@/components/checkout/RecipientFields";
@@ -12,11 +15,11 @@ import { OrderSummaryPanel } from "@/components/checkout/OrderSummaryPanel";
 import { BloomMark } from "@/components/ui/BloomMark";
 import { ArrowRightIcon, CheckIcon } from "@/components/ui/Icons";
 import { trackEvent } from "@/lib/analytics/track";
-import { CONTACTS } from "@/lib/contacts";
 import { CARD_TEXT_MAX, NO_FILM, composeCardText, isValidFilmTime, type CardFilm } from "@/lib/card-message";
 import {
   calcDeliveryPrice,
   earliestDeliveryDate,
+  isAsapAvailable,
   isSlotOver,
   studioNow,
   SAME_DAY_CUTOFF_HOUR,
@@ -49,7 +52,10 @@ type FormErrors = Partial<
  * Telegram и договаривается об оплате.
  */
 export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
-  const { items, subtotal, clear } = useCart();
+  const { items, subtotal, clear, syncItems } = useCart();
+  // Сверка с каталогом читает корзину, но не должна запускаться от каждой её правки.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -60,6 +66,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   const [isPickup, setIsPickup] = useState(false);
   const [deliveryDate, setDeliveryDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
+  const [addressUnknownChecked, setAddressUnknown] = useState(false);
   const [street, setStreet] = useState("");
   const [house, setHouse] = useState("");
   const [apartment, setApartment] = useState("");
@@ -80,7 +87,15 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   // возможный случай (банк недоступен). Экран успеха должен сказать об этом.
   const [paymentFailed, setPaymentFailed] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
+  const [orderId, setOrderId] = useState<string | null>(null);
+  /** Заказ закрыт бонусами или промокодом целиком — платить нечего. */
+  const [nothingToPay, setNothingToPay] = useState(false);
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
+  /** Сумма, которую сервер насчитал иначе, чем форма: её человек и подтверждает повторным нажатием. */
+  const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  /** К какой ошибке прокрутить страницу; новый объект — новая прокрутка. */
+  const [problem, setProblem] = useState<{ at: string } | null>(null);
 
   // Реальный баланс бонусов клиента. Раньше подтягивался по номеру,
   // вписанному в форму, — а сервер после отправки заказа доверял этому
@@ -131,6 +146,48 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     };
   }, []);
 
+  // Корзина могла пролежать неделю: сверяем цены и наличие с каталогом, чтобы
+  // человек видел ту же сумму, на которую сервер оформит заказ.
+  const refreshCart = useCallback(async () => {
+    const before = itemsRef.current;
+    if (before.length === 0) return;
+    try {
+      const fresh = await checkCart(before.map((i) => ({ id: i.id, productSlug: i.productSlug, size: i.size })));
+      const gone: string[] = [];
+      let priceChanged = false;
+      const patch = new Map<string, Partial<CartItem> | null>();
+      for (const f of fresh) {
+        const old = before.find((i) => i.id === f.id);
+        if (!old) continue;
+        if (!f.available) {
+          gone.push(old.name);
+          patch.set(f.id, null);
+          continue;
+        }
+        if (f.price !== old.price) priceChanged = true;
+        patch.set(f.id, { name: f.name, size: f.size, price: f.price, image: f.image, availabilityMode: f.availabilityMode });
+      }
+      syncItems(patch);
+      const notes = [
+        gone.length > 0 && `Убрали из корзины то, чего сейчас нет в каталоге: ${gone.join(", ")}.`,
+        priceChanged && "Цены в корзине обновились — проверьте сумму.",
+      ].filter(Boolean);
+      if (notes.length > 0) setCartNotice(notes.join(" "));
+    } catch (error) {
+      // Сверка — подсказка. Не вышла — сумму всё равно проверит сервер.
+      console.error("Не удалось сверить корзину с каталогом:", error);
+    }
+  }, [syncItems]);
+
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (hasItems) void refreshCart();
+    // Один раз, когда корзина прочиталась из браузера.
+  }, [hasItems, refreshCart]);
+
+  // Спросить адрес можно только у другого человека и только при доставке.
+  const addressUnknown = addressUnknownChecked && !isRecipientSelf && !isPickup;
+
   // «Под заказ» в корзине сдвигает минимальную дату — товар нужно успеть
   // собрать. Итоговую проверку всё равно делает сервер, здесь — подсказка
   // и ограничение календаря, чтобы клиент не выбрал заведомо невозможное.
@@ -151,7 +208,9 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   // Выбрали «8:00–10:00» на завтра, а потом переставили дату на сегодня —
   // прошедшее время снимаем, чтобы его не отправили.
   useEffect(() => {
-    if (timeSlot && isSlotOver(timeSlot, deliveryDate)) setTimeSlot("");
+    if (timeSlot && (isSlotOver(timeSlot, deliveryDate) || (timeSlot === "asap" && !isAsapAvailable(deliveryDate)))) {
+      setTimeSlot("");
+    }
   }, [timeSlot, deliveryDate]);
 
   const deliveryPrice = calcDeliveryPrice({ isPickup, timeSlot, itemsTotal: subtotal });
@@ -160,7 +219,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   // лимит бонусов больше, чем сервер реально позволит списать.
   const amountAfterDiscount = Math.max(subtotal + deliveryPrice - promoDiscount, 0);
   const maxBonus = Math.min(availableBonus, amountAfterDiscount);
-  const bonusApplied = Math.min(Math.max(Number(bonusInput) || 0, 0), maxBonus);
+  // Целые бонусы — как считает сервер: иначе итог разошёлся бы на копейки.
+  const bonusApplied = Math.min(Math.max(Math.round(Number(bonusInput) || 0), 0), maxBonus);
   const total = Math.max(amountAfterDiscount - bonusApplied, 0);
 
   async function handleApplyPromo() {
@@ -214,6 +274,20 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerPhone]);
 
+  // С корзиной то же: скидка посчитана от прежней суммы. Код оставляем в
+  // поле — достаточно нажать «Применить» ещё раз.
+  useEffect(() => {
+    if (!appliedPromoCode) return;
+    setAppliedPromoCode(null);
+    setPromoDiscount(0);
+    setPromoStatus("error");
+    setPromoError("Состав корзины изменился — примените промокод ещё раз");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtotal]);
+
+  // Человек поправил заказ — сумма от сервера к нему больше не относится.
+  useEffect(() => setServerTotal(null), [total]);
+
   const checkoutItems = useMemo(
     () =>
       items.map((item) => ({
@@ -242,7 +316,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     if (!timeSlot) next.timeSlot = "Выберите время";
     else if (isSlotOver(timeSlot, deliveryDate)) next.timeSlot = "Это время на сегодня уже прошло — выберите другое";
     // При самовывозе адрес не нужен — клиент забирает из студии.
-    if (!isPickup) {
+    if (!isPickup && !addressUnknown) {
       if (!street.trim()) next.street = "Укажите улицу";
       if (!house.trim()) next.house = "Укажите номер дома";
     }
@@ -260,10 +334,21 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
     return Object.keys(next).length === 0;
   }
 
+  // Кнопка внизу, а ошибка может быть в самом верху: на телефоне казалось,
+  // что кнопка не работает. Показываем человеку, что именно поправить, —
+  // эффектом, чтобы ошибка к этому моменту уже была на странице.
+  useEffect(() => {
+    if (!problem) return;
+    document.querySelector(problem.at)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [problem]);
+
   async function handleSubmit() {
     if (items.length === 0 || status === "submitting") return;
     if (!consentGiven) return;
-    if (!validate()) return;
+    if (!validate()) {
+      setProblem({ at: "[data-field-error]" });
+      return;
+    }
 
     trackEvent("button_click", onlinePayment ? "Перейти к оплате" : "Оформить заказ");
     setStatus("submitting");
@@ -279,8 +364,9 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
       isPickup,
       deliveryDate,
       deliveryTimeSlot: timeSlot,
-      deliveryAddress: isPickup ? "" : `${street}, ${house}`,
-      deliveryApartment: isPickup ? "" : apartment,
+      deliveryAddress: isPickup || addressUnknown ? "" : `${street}, ${house}`,
+      addressUnknown,
+      deliveryApartment: isPickup || addressUnknown ? "" : apartment,
       courierComment: isPickup ? "" : courierComment,
       // Текст и момент из фильма — одной строкой: так открытку видят
       // флорист, курьер и Учёт, ничего нового им читать не нужно.
@@ -293,7 +379,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
       items: checkoutItems,
       itemsTotal: subtotal,
       deliveryPrice,
-      totalAmount: total,
+      totalAmount: serverTotal ?? total,
     };
 
     try {
@@ -305,11 +391,16 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
 
       const result = await response.json().catch(() => null);
 
+      if (result?.code === "total_changed") {
+        await refreshCart();
+        setServerTotal(Number(result.totalAmount));
+      }
       if (!response.ok) {
         throw new Error(result?.error ?? "Не удалось оформить заказ. Попробуйте ещё раз.");
       }
 
       setOrderNumber(result?.orderNumber ?? "");
+      setOrderId(result?.orderId ?? null);
 
       // ================================================================
       // Заказ создан — уводим на оплату.
@@ -343,6 +434,12 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         return;
       }
 
+      if (payResponse.ok && payResult?.paid) {
+        setNothingToPay(true);
+        setStatus("success");
+        return;
+      }
+
       console.error("Не удалось создать оплату:", payResult?.error);
       setPaymentFailed(true);
       setStatus("success");
@@ -352,6 +449,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         error instanceof Error ? error.message : "Не удалось оформить заказ. Попробуйте ещё раз."
       );
       setStatus("form");
+      setProblem({ at: "[data-submit-error]" });
     }
   }
 
@@ -365,7 +463,12 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         <h1 className="mt-6 font-display text-2xl font-bold text-ink sm:text-3xl">
           Заказ {orderNumber} принят
         </h1>
-        {paymentFailed ? (
+        {nothingToPay ? (
+          <p className="mt-3 font-body text-base leading-relaxed text-ink/60">
+            Доплачивать ничего не нужно: заказ закрыт бонусами или промокодом и уже передан
+            флористу. Если понадобится что-то уточнить, позвоним на {customerPhone}.
+          </p>
+        ) : paymentFailed ? (
           // Сюда попадают, только если заказ создался, а платёж — нет.
           // Не делаем вид, что всё хорошо: человек ждёт оплаты, и молчание
           // про неё обернётся звонком «а вы мой заказ получили?».
@@ -373,6 +476,11 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             Заказ сохранён, но открыть оплату не получилось. Мы позвоним вам на{" "}
             {customerPhone} и поможем оплатить — или наберите нас сами, номер внизу
             страницы.
+            {orderId && (
+              <span className="mt-4 flex justify-center">
+                <PayOrderButton orderId={orderId} />
+              </span>
+            )}
           </p>
         ) : !onlinePayment ? (
           <p className="mt-3 font-body text-base leading-relaxed text-ink/60">
@@ -393,25 +501,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
           <ArrowRightIcon className="h-4 w-4" />
         </Link>
 
-        {/* Момент, когда предложение уместно: повод уже есть, дата известна */}
-        <div className="mt-10 w-full rounded-3xl border border-lavender-200 bg-lavender-50/60 p-5 text-left sm:p-6">
-          <p className="font-display text-sm font-semibold text-ink">
-            Чтобы в следующий раз не вспоминать в последний момент
-          </p>
-          <p className="mt-1.5 font-body text-sm leading-relaxed text-ink/65">
-            Наш Telegram-бот напомнит о дате заранее — за столько дней, сколько попросите.
-            Заодно покажет бонусный баланс.
-          </p>
-          <a
-            href={CONTACTS.telegramBot}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex items-center gap-1.5 font-display text-sm font-semibold text-lavender-700 underline underline-offset-4 transition hover:text-lavender-600"
-          >
-            Настроить напоминание
-            <ArrowRightIcon className="h-3.5 w-3.5" />
-          </a>
-        </div>
+        <BotInvite />
       </div>
     );
   }
@@ -448,8 +538,14 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         Почти готово
       </h1>
 
+      {cartNotice && (
+        <div className="mt-6 rounded-2xl border border-gold-400/40 bg-gold-300/20 px-4 py-3 font-body text-sm text-ink/80">
+          {cartNotice}
+        </div>
+      )}
+
       {submitError && (
-        <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-body text-sm text-red-700">
+        <div data-submit-error className="mt-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 font-body text-sm text-red-700">
           {submitError}
         </div>
       )}
@@ -488,6 +584,9 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             isAfterCutoff={isAfterCutoff}
             timeSlot={timeSlot}
             onTimeSlotChange={setTimeSlot}
+            canSkipAddress={!isRecipientSelf}
+            addressUnknown={addressUnknown}
+            onAddressUnknownChange={setAddressUnknown}
             street={street}
             onStreetChange={setStreet}
             house={house}
@@ -533,7 +632,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             bonusApplied={bonusApplied}
             availableBonus={maxBonus}
             isLoggedIn={isLoggedIn}
-            total={total}
+            total={serverTotal ?? total}
             onSubmit={handleSubmit}
             onlinePayment={onlinePayment}
             isSubmitting={status === "submitting"}

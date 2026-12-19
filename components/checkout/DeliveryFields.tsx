@@ -1,7 +1,7 @@
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
 import { CONTACTS } from "@/lib/contacts";
-import { TIME_SLOTS, isSlotOver, ASAP_SURCHARGE, SAME_DAY_CUTOFF_HOUR, MADE_TO_ORDER_LEAD_DAYS } from "@/lib/checkout";
+import { TIME_SLOTS, isAsapAvailable, isSlotOver, ASAP_SURCHARGE, SAME_DAY_CUTOFF_HOUR, MADE_TO_ORDER_LEAD_DAYS } from "@/lib/checkout";
 
 type DeliveryFieldsProps = {
   isPickup: boolean;
@@ -16,6 +16,10 @@ type DeliveryFieldsProps = {
   isAfterCutoff: boolean;
   timeSlot: string;
   onTimeSlotChange: (value: string) => void;
+  /** Показывать ли «Не знаю адрес»: получатель — не сам заказчик. */
+  canSkipAddress: boolean;
+  addressUnknown: boolean;
+  onAddressUnknownChange: (value: boolean) => void;
   street: string;
   onStreetChange: (value: string) => void;
   house: string;
@@ -37,6 +41,9 @@ export function DeliveryFields({
   isAfterCutoff,
   timeSlot,
   onTimeSlotChange,
+  canSkipAddress,
+  addressUnknown,
+  onAddressUnknownChange,
   street,
   onStreetChange,
   house,
@@ -119,7 +126,7 @@ export function DeliveryFields({
             {isPickup ? "Удобное время" : "Время доставки"} <span className="text-gold-600">*</span>
           </span>
           <div className="flex flex-wrap gap-2">
-            {TIME_SLOTS.map((slot) => {
+            {TIME_SLOTS.filter((slot) => slot.id !== "asap" || isAsapAvailable(date)).map((slot) => {
               const active = slot.id === timeSlot;
               // Надбавку за срочность показываем прямо на кнопке — чтобы
               // сумма в итоге не стала для клиента сюрпризом.
@@ -149,13 +156,34 @@ export function DeliveryFields({
             })}
           </div>
           {errors.timeSlot && (
-            <p className="mt-1.5 font-body text-xs text-red-600">{errors.timeSlot}</p>
+            <p data-field-error className="mt-1.5 font-body text-xs text-red-600">{errors.timeSlot}</p>
           )}
         </div>
       </div>
 
       {!isPickup && (
         <>
+          {canSkipAddress && (
+            <label className="mt-5 flex cursor-pointer items-start gap-2.5 font-body text-sm text-ink/70">
+              <input
+                type="checkbox"
+                checked={addressUnknown}
+                onChange={(e) => onAddressUnknownChange(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-lavender-300 accent-gold-500"
+              />
+              <span>
+                Не знаю адрес — уточните у получателя
+                {addressUnknown && (
+                  <span className="mt-1 block text-xs leading-relaxed text-ink/50">
+                    Позвоним получателю и договоримся, куда и когда привезти. Не хотите, чтобы он узнал, от кого
+                    букет, — отметьте это ниже, в блоке открытки.
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
+
+          {!addressUnknown && (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr_1fr]">
             <FormField label="Улица" htmlFor="street" required error={errors.street}>
               <input
@@ -188,6 +216,7 @@ export function DeliveryFields({
               />
             </FormField>
           </div>
+          )}
 
           <div className="mt-4">
             <FormField

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Montserrat, IBM_Plex_Sans } from "next/font/google";
+import { CONTACTS } from "@/lib/contacts";
 import "./globals.css";
 
 const montserrat = Montserrat({
@@ -17,6 +18,9 @@ const ibmPlexSans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(CONTACTS.siteUrl),
+  // Как ссылка на сайт выглядит в мессенджерах. У букета — своё фото, см. страницу товара.
+  openGraph: { siteName: "Floria", locale: "ru_RU", type: "website", images: ["/category-signature.jpg"] },
   title: "Floria — студия цветов в Симферополе",
   description:
     "Floria — авторские букеты и цветочные подарки с доставкой по Симферополю. Искусство в каждом букете.",

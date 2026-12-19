@@ -8,6 +8,7 @@ import { OrderStatusControl } from "@/components/admin/orders/OrderStatusControl
 import { FloristAcceptedCheckbox } from "@/components/admin/orders/FloristAcceptedCheckbox";
 import { AssembledPhoto } from "@/components/admin/orders/AssembledPhoto";
 import { MarkOrderPaid } from "@/components/admin/orders/MarkOrderPaid";
+import { SetOrderAddress } from "@/components/admin/orders/SetOrderAddress";
 import { isTelegramLinked } from "@/lib/telegram/bot-link";
 import type { OrderStatus } from "@/lib/actions/orders";
 
@@ -175,9 +176,11 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
           </p>
           {detail.is_pickup ? (
             <p className="mt-1 font-body text-sm text-ink/60">Самовывоз</p>
+          ) : !detail.delivery_address && detail.status !== "cancelled" ? (
+            <SetOrderAddress orderId={detail.id} recipientPhone={detail.recipient_phone} anonymous={detail.is_anonymous === true} />
           ) : (
             <p className="mt-1 font-body text-sm text-ink/60">
-              {detail.delivery_city}, {detail.delivery_address}
+              {detail.delivery_address ? `${detail.delivery_city}, ${detail.delivery_address}` : "адрес не указан"}
               {detail.delivery_apartment && `, кв. ${detail.delivery_apartment}`}
               {detail.delivery_entrance && `, подъезд ${detail.delivery_entrance}`}
               {detail.delivery_floor && `, этаж ${detail.delivery_floor}`}

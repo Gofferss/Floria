@@ -21,7 +21,7 @@ export function BonusCard({ balance }: { balance: number }) {
       </p>
 
       <p className="mt-2 font-body text-sm leading-relaxed text-ink/50">
-        1 бонус = 1 ₽. Спишутся автоматически в корзине при следующем заказе.
+        1 бонус = 1 ₽. Списать их можно при оформлении следующего заказа.
       </p>
     </div>
   );

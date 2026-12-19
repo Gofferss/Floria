@@ -11,6 +11,7 @@ import { getCategories } from "@/lib/categories";
 import { getProductBySlug, getProductSlugs, getRelatedProducts } from "@/lib/products";
 import { isInSeason, returnsInPhrase } from "@/lib/season";
 import { CONTACTS } from "@/lib/contacts";
+import { orderTitle } from "@/lib/product-title";
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
@@ -28,9 +29,15 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const { slug } = await params;
   const product = await getProductBySlug(slug);
   if (!product) return {};
+  // С маленьким названием: у нескольких букетов полное название одинаковое,
+  // и поисковик считал их одной и той же страницей.
+  const title = orderTitle(product);
+  const description = `${title} — ${product.basePrice.toLocaleString("ru-RU")} ₽${product.pricingMode === "per_stem" ? " за штуку" : ""}. ${product.description} Доставка по Симферополю от студии Floria.`;
   return {
-    title: `${product.name} — Floria`,
-    description: product.description,
+    title: `${title} — купить в Симферополе, Floria`,
+    description,
+    alternates: { canonical: `/catalog/${product.slug}` },
+    openGraph: { title, description, images: product.images.slice(0, 1) },
   };
 }
 

@@ -38,7 +38,8 @@ export function PayOrderButton({ orderId }: { orderId: string }) {
         // Заказ уже оплачен — не ошибка, а устаревшая страница: баланс мог
         // обновиться в другой вкладке или уведомление от банка дошло
         // только что. Перезагружаем, чтобы человек увидел настоящий статус.
-        if (result?.alreadyPaid) {
+        // То же, если доплачивать нечего: заказ закрыт бонусами.
+        if (result?.alreadyPaid || (response.ok && result?.paid)) {
           window.location.reload();
           return;
         }

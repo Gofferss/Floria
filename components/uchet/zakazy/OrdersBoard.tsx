@@ -12,6 +12,7 @@ import { useToast } from "@/components/uchet/Toast";
 import { CloseButton, Panel } from "@/components/uchet/Overlay";
 import { AssembledPhoto } from "@/components/admin/orders/AssembledPhoto";
 import { MarkOrderPaid } from "@/components/admin/orders/MarkOrderPaid";
+import { SetOrderAddress } from "@/components/admin/orders/SetOrderAddress";
 import type { PaymentMethodOption } from "@/lib/uchet/pos-queries";
 import { ShopOrderPanel } from "@/components/uchet/zakazy/ShopOrderPanel";
 import { ShopOrderForm } from "@/components/uchet/zakazy/ShopOrderForm";
@@ -58,14 +59,17 @@ const PATH_PICKUP: WorkOrder["status"][] = ["new", "confirmed", "assembling", "r
 function timeLabel(o: WorkOrder): string {
   if (o.timeFrom && o.timeTo) return `${o.timeFrom}–${o.timeTo}`;
   if (o.timeFrom) return `к ${o.timeFrom}`;
-  return "в течение дня";
+  // На сайте время выбирают всегда; пусто — значит, «как можно скорее» с доплатой.
+  return o.source === "site" ? "срочно" : "в течение дня";
 }
 
 /** Скоро время, а букет ещё не собран — красная полоса на карточке. */
 function isUrgent(o: WorkOrder, today: string, nowMinutes: number): boolean {
   if (!["new", "confirmed", "assembling"].includes(o.status)) return false;
   if (o.date < today) return true;
-  if (o.date !== today || !o.timeFrom) return false;
+  if (o.date !== today) return false;
+  // «Как можно скорее» с сайта — срочный с первой минуты.
+  if (!o.timeFrom) return o.source === "site";
   const [h, m] = o.timeFrom.split(":").map(Number);
   return h * 60 + m - nowMinutes <= 120;
 }
@@ -295,6 +299,9 @@ export function OrderPanel({ order: o, onClose }: { order: WorkOrder; onClose: (
           <p className={`rounded-xl px-4 py-3 text-base font-bold ${o.paid ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"}`}>
             {o.paid ? `Оплачено ${formatMoney(o.total)} — деньги не брать` : `Не оплачено · ${formatMoney(o.total)}`}
           </p>
+        )}
+        {o.source === "site" && !o.isPickup && !o.address && !["cancelled", "completed"].includes(o.status) && (
+          <SetOrderAddress orderId={o.id} recipientPhone={o.recipientPhone} anonymous={o.isAnonymous} />
         )}
         {/* Заказ сайта оплатили не через сайт (перевод, наличные) — отметить, чтобы курьер не просил деньги снова. */}
         {o.source === "site" && !o.paid && o.status !== "cancelled" && <MarkOrderPaid orderId={o.id} total={o.total} />}

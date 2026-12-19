@@ -11,6 +11,9 @@ import { reverseSiteOrderBonuses, settleSiteOrderBonuses } from "@/lib/bonuses";
 import { notifyStaffTelegram } from "@/lib/n8n";
 import { escapeTelegramHtml } from "@/lib/telegram/bot";
 import { refreshOrderWidget } from "@/lib/telegram/order-widget";
+import { cancelPaymentOrder, getPaymentOrder, isVtbSandbox, PAID_STATUSES } from "@/lib/payments/vtb";
+import { currentGatewayId } from "@/lib/payments/gateway-id";
+import { confirmPaidOrder } from "@/lib/payments/confirm";
 
 // ================================================================
 // Управление статусом заказа из /admin/orders: сотрудник меняет его
@@ -33,6 +36,43 @@ export type OrderStatus =
 
 type ActionResult = { success: true } | { success: false; error: string };
 
+/**
+ * Закрыть открытую ссылку на оплату: заказ отменили или деньги взяли иначе.
+ * Иначе клиент заплатил бы по ней второй раз или за отменённый заказ.
+ * Возвращает true, если по ссылке уже заплатили: тогда оплата записана.
+ * Сбой банка не мешает сотруднику, но он о нём узнаёт. У отменённого заказа
+ * ссылку продолжит проверять сверка, у оплаченного вручную — уже нет.
+ */
+async function closePaymentLink(orderId: string, reason: string): Promise<boolean> {
+  const admin = getSupabaseAdmin();
+  const { data: o } = await admin
+    .from("orders")
+    .select("order_number, status, payment_status, payment_provider_id, payment_url")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!o || o.payment_status === "paid" || !o.payment_url) return false;
+  const gatewayId = currentGatewayId(o);
+  if (!gatewayId) return false;
+  try {
+    const state = await getPaymentOrder(gatewayId);
+    if (PAID_STATUSES.has(state.status)) {
+      await confirmPaidOrder(o.order_number, state.amount, { via: "bank", gatewayId });
+      return true;
+    }
+    await cancelPaymentOrder(gatewayId, reason);
+    await admin.from("orders").update({ payment_url: null, payment_expires_at: null }).eq("id", orderId).eq("payment_status", "pending");
+  } catch (e) {
+    console.error(`[closePaymentLink] заказ ${o.order_number}:`, e instanceof Error ? e.message : e);
+    if (o.status !== "cancelled") {
+      await notifyStaffTelegram(
+        `⚠️ <b>Заказ ${escapeTelegramHtml(o.order_number)}</b>: отметили оплаченным, но ссылка на онлайн-оплату могла остаться открытой (до 30 минут).\n\n` +
+          `Предупредите клиента, чтобы не платил по ней второй раз.`
+      );
+    }
+  }
+  return false;
+}
+
 export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<ActionResult> {
   const staff = await requireStaff();
 
@@ -52,9 +92,22 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus): P
   // ничего не произойдёт. Сбой не откатывает отмену, но студия о нём узнаёт.
   if (status === "cancelled") {
     let number = orderId;
+    // Оплату, найденную прямо сейчас, confirmPaidOrder уже назвал студии сам.
+    const justPaid = await closePaymentLink(orderId, "Заказ отменён");
     try {
-      const { data: o } = await getSupabaseAdmin().from("orders").select("order_number").eq("id", orderId).maybeSingle();
+      const { data: o } = await getSupabaseAdmin()
+        .from("orders")
+        .select("order_number, payment_status, payment_provider_id, total_amount")
+        .eq("id", orderId)
+        .maybeSingle();
       number = o?.order_number ?? orderId;
+      // Сайт обещает оформить возврат за рабочий день — напоминаем сразу.
+      if (!justPaid && o?.payment_status === "paid" && o.payment_provider_id && !isVtbSandbox()) {
+        await notifyStaffTelegram(
+          `↩️ <b>Отменён оплаченный заказ ${escapeTelegramHtml(number)}</b>\n\n` +
+            `Клиент заплатил онлайн ${Number(o.total_amount)} ₽. Оформите возврат в кабинете ВТБ в течение рабочего дня.`
+        );
+      }
       await reverseSiteOrderBonuses(orderId, number);
     } catch (e) {
       console.error("[updateOrderStatus] бонусы при отмене", e instanceof Error ? e.message : e);
@@ -275,6 +328,41 @@ export async function sendAssembledPhoto(orderId: string): Promise<ActionResult>
 }
 
 /**
+ * Вписать адрес, который уточнили у получателя.
+ *
+ * Клиент может заказать букет, не зная адреса («Не знаю адрес» в форме).
+ * Студия звонит получателю, и адрес нужно куда-то записать, иначе его не
+ * увидят ни флорист, ни курьер. Точку на карте сбрасываем: она от старого.
+ */
+export async function setOrderAddress(orderId: string, address: string, apartment: string): Promise<ActionResult> {
+  await requireStaff();
+  const line = address.trim().slice(0, 300);
+  if (!line) return { success: false, error: "Впишите улицу и дом" };
+
+  const { data, error } = await getSupabaseAdmin()
+    .from("orders")
+    .update({
+      delivery_address: line,
+      delivery_apartment: apartment.trim().slice(0, 50) || null,
+      delivery_lat: null,
+      delivery_lon: null,
+      geo_quality: null,
+    })
+    .eq("id", orderId)
+    .eq("is_pickup", false)
+    .select("id");
+  if (error || !data?.length) {
+    console.error("[setOrderAddress]", error?.message ?? "заказ не найден или самовывоз");
+    return { success: false, error: "Не удалось сохранить адрес" };
+  }
+  await refreshOrderWidget(orderId);
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/uchet/zakazy");
+  revalidatePath("/uchet/dostavki");
+  return { success: true };
+}
+
+/**
  * Оплату получили не через сайт: наличными или переводом/по СБП на номер.
  *
  * Пока на сайте нет онлайн-оплаты (lib/payments/online.ts), заказ с сайта
@@ -290,11 +378,24 @@ export async function sendAssembledPhoto(orderId: string): Promise<ActionResult>
 export async function markOrderPaid(orderId: string, method: "cash" | "sbp"): Promise<ActionResult> {
   const staff = await requireStaff();
   if (method !== "cash" && method !== "sbp") return { success: false, error: "Неизвестный способ оплаты" };
+  if (await closePaymentLink(orderId, "Оплачен другим способом")) {
+    revalidatePath(`/admin/orders/${orderId}`);
+    return { success: false, error: "Клиент уже заплатил онлайн — второй раз деньги брать не нужно. Обновите страницу" };
+  }
 
   const now = new Date().toISOString();
   const { data, error } = await getSupabaseAdmin()
     .from("orders")
-    .update({ payment_status: "paid", paid_at: now, payment_checked_at: now, payment_method: method })
+    .update({
+      payment_status: "paid",
+      paid_at: now,
+      payment_checked_at: now,
+      payment_method: method,
+      // Номер онлайн-платежа убираем: по нему заказ считался бы оплаченным на сайте.
+      payment_provider_id: null,
+      payment_url: null,
+      payment_expires_at: null,
+    })
     .eq("id", orderId)
     .eq("payment_status", "pending")
     .neq("status", "cancelled")

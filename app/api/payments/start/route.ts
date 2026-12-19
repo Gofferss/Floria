@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { createPaymentOrder } from "@/lib/payments/vtb";
+import { createPaymentOrder, getPaymentOrder, PAID_STATUSES } from "@/lib/payments/vtb";
+import { buildPaymentBasket } from "@/lib/payments/basket";
+import { currentGatewayId, nextGatewayId } from "@/lib/payments/gateway-id";
+import { confirmPaidOrder } from "@/lib/payments/confirm";
 import { rateLimit, clientIp, tooManyRequests } from "@/lib/rate-limit";
 import { CONTACTS } from "@/lib/contacts";
 import { onlinePaymentEnabled } from "@/lib/payments/online";
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
   const { data: order, error } = await supabaseAdmin
     .from("orders")
     .select(
-      "id, order_number, total_amount, payment_status, payment_url, payment_expires_at, customer_email, customer_phone"
+      "id, order_number, status, total_amount, delivery_price, payment_status, payment_provider_id, payment_url, payment_expires_at, customer_email, customer_phone"
     )
     .eq("id", orderId)
     .maybeSingle();
@@ -69,11 +72,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Заказ уже оплачен", alreadyPaid: true }, { status: 409 });
   }
 
+  if (order.status === "cancelled") {
+    return NextResponse.json({ error: "Заказ отменён. Оформите новый или позвоните нам." }, { status: 409 });
+  }
+
+  // Заказ целиком закрыт бонусами или промокодом: банк ноль не примет, а
+  // ждать оплаты нечего — сразу отдаём в работу.
+  if (Number(order.total_amount) <= 0) {
+    try {
+      await confirmPaidOrder(order.order_number, 0, { via: "bonus" });
+      return NextResponse.json({ paid: true });
+    } catch (err) {
+      console.error(`[payments/start] заказ ${order.order_number} без доплаты:`, err);
+      return NextResponse.json({ error: "Не получилось подтвердить заказ. Позвоните нам." }, { status: 500 });
+    }
+  }
+
   // Ссылка ещё жива — отдаём её же, а не плодим ордера в шлюзе. Минута
   // запаса, чтобы не выдать ссылку, которая протухнет по дороге.
   const existingExpiry = order.payment_expires_at ? new Date(order.payment_expires_at).getTime() : 0;
   if (order.payment_url && existingExpiry > Date.now() + 60_000) {
     return NextResponse.json({ paymentUrl: order.payment_url, expiresAt: order.payment_expires_at });
+  }
+
+  // Прежняя ссылка истекла. Прежде чем выдать новую, спрашиваем банк про
+  // старую: человек мог заплатить в последнюю минуту, а уведомление не дойти.
+  const previous = currentGatewayId(order);
+  if (previous) {
+    try {
+      const state = await getPaymentOrder(previous);
+      if (PAID_STATUSES.has(state.status)) {
+        await confirmPaidOrder(order.order_number, state.amount, { via: "bank", gatewayId: previous });
+        return NextResponse.json({ error: "Этот заказ уже оплачен", alreadyPaid: true }, { status: 409 });
+      }
+    } catch (err) {
+      // Банк не знает старого платежа или не ответил. Если не ответил, ниже
+      // не создастся и новая ссылка — человек увидит понятную ошибку.
+      console.warn(`[payments/start] заказ ${order.order_number}: прежний платёж не проверить:`, err instanceof Error ? err.message : err);
+    }
   }
 
   const { data: items, error: itemsError } = await supabaseAdmin
@@ -87,19 +123,35 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createPaymentOrder({
-      orderId: order.order_number,
-      orderName: `Floria, заказ ${order.order_number}`,
-      amount: Number(order.total_amount),
-      customerEmail: order.customer_email ?? null,
-      customerPhone: order.customer_phone ?? "",
-      returnUrl: `${CONTACTS.siteUrl}/orders/${order.id}/payment-return`,
+    const basket = buildPaymentBasket({
       items: (items ?? []).map((i) => ({
         name: i.product_name as string,
         quantity: Number(i.quantity),
         price: Number(i.unit_price),
       })),
+      deliveryPrice: Number(order.delivery_price) || 0,
+      total: Number(order.total_amount),
     });
+    const create = (gatewayId: string) =>
+      createPaymentOrder({
+        orderId: gatewayId,
+        orderName: `Floria, заказ ${order.order_number}`,
+        amount: Number(order.total_amount),
+        customerEmail: order.customer_email ?? null,
+        customerPhone: order.customer_phone ?? "",
+        returnUrl: `${CONTACTS.siteUrl}/orders/${order.id}/payment-return`,
+        items: basket,
+      });
+
+    let gatewayId = nextGatewayId(order.order_number, previous);
+    let result = await create(gatewayId);
+    // По знакомому номеру банк отдаёт старый платёж. Так бывает, если в
+    // прошлый раз он создался, а записать его к заказу не удалось. Истёк —
+    // берём следующий номер, иначе человек получил бы мёртвую ссылку.
+    if (new Date(result.expire).getTime() <= Date.now() + 60_000) {
+      gatewayId = nextGatewayId(order.order_number, gatewayId);
+      result = await create(gatewayId);
+    }
 
     // sbpUrl приходит только если у ресурса подключена СБП. Пишем в лог:
     // это единственный надёжный способ узнать, доехала ли регистрация в
@@ -111,15 +163,17 @@ export async function POST(request: Request) {
       );
     }
 
-    await supabaseAdmin
+    const { error: saveError } = await supabaseAdmin
       .from("orders")
       .update({
         payment_method: "sbp",
-        payment_provider_id: result.orderCode,
+        payment_provider_id: gatewayId,
         payment_url: result.payUrl,
         payment_expires_at: result.expire,
       })
       .eq("id", order.id);
+    // Не записали — не отправляем платить: сверка не узнала бы о платеже.
+    if (saveError) throw new Error(`не записали ссылку к заказу: ${saveError.message}`);
 
     return NextResponse.json({
       paymentUrl: result.payUrl,

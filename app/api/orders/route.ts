@@ -12,10 +12,12 @@ import { createSupabaseServerClient } from "@/lib/auth/server";
 import { rateLimit, clientIp, tooManyRequests } from "@/lib/rate-limit";
 import { CARD_TEXT_MAX } from "@/lib/card-message";
 import { isInSeason } from "@/lib/season";
+import { orderTitle } from "@/lib/product-title";
 import {
   TIME_SLOTS,
   calcDeliveryPrice,
   earliestDeliveryDate,
+  isAsapAvailable,
   isSlotOver,
   MADE_TO_ORDER_LEAD_DAYS,
   SAME_DAY_CUTOFF_HOUR,
@@ -99,7 +101,9 @@ function validatePayload(body: unknown): ValidationResult {
     return { valid: false, error: `Текст открытки длиннее ${CARD_TEXT_MAX} символов` };
   }
   payload.isPickup = payload.isPickup === true;
-  if (!payload.isPickup && !payload.deliveryAddress?.trim()) {
+  // «Не знаю адрес» — только для подарка другому: спросить можно у получателя.
+  payload.addressUnknown = payload.addressUnknown === true && !payload.isPickup && !payload.isRecipientSelf;
+  if (!payload.isPickup && !payload.addressUnknown && !payload.deliveryAddress?.trim()) {
     return { valid: false, error: "Не указан адрес доставки" };
   }
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
@@ -195,7 +199,7 @@ export async function POST(request: Request) {
     const size = product.sizes.find((s) => s.label === item.size) ?? product.sizes[0];
     resolvedItems.push({
       productId: product.id,
-      name: product.name,
+      name: orderTitle(product, size.label),
       size: size.label,
       price: product.basePrice + size.priceModifier,
       quantity: item.quantity,
@@ -222,6 +226,13 @@ export async function POST(request: Request) {
   if (isSlotOver(payload.deliveryTimeSlot, payload.deliveryDate)) {
     return NextResponse.json(
       { error: "Выбранное время на сегодня уже прошло — выберите другое или позвоните нам" },
+      { status: 400 }
+    );
+  }
+
+  if (payload.deliveryTimeSlot === "asap" && !isAsapAvailable(payload.deliveryDate)) {
+    return NextResponse.json(
+      { error: "«Как можно скорее» — только для заказа на сегодня. Выберите удобный интервал" },
       { status: 400 }
     );
   }
@@ -308,6 +319,20 @@ export async function POST(request: Request) {
   const bonusUsed = Math.min(Math.max(Math.round(payload.bonusUsed ?? 0), 0), maxBonus);
   const totalAmount = Math.max(amountAfterDiscount - bonusUsed, 0);
 
+  // Заказ записываем только на ту сумму, которую человек видел. Разошлась
+  // (букет подорожал, пока лежал в корзине, или кончился промокод) —
+  // показываем новую и ждём повторного нажатия, а не меняем её молча.
+  if (typeof payload.totalAmount === "number" && Math.abs(payload.totalAmount - totalAmount) > 0.01) {
+    return NextResponse.json(
+      {
+        error: `Сумма заказа изменилась: сейчас ${totalAmount.toLocaleString("ru-RU")} ₽. Проверьте состав и нажмите кнопку ещё раз.`,
+        code: "total_changed",
+        totalAmount,
+      },
+      { status: 409 }
+    );
+  }
+
   const timeSlot = TIME_SLOTS.find((slot) => slot.id === payload.deliveryTimeSlot);
   const orderNumber = generateOrderNumber();
 
@@ -329,8 +354,8 @@ export async function POST(request: Request) {
       is_recipient_self: payload.isRecipientSelf,
 
       is_pickup: payload.isPickup,
-      delivery_address: payload.isPickup ? null : payload.deliveryAddress,
-      delivery_apartment: payload.isPickup ? null : payload.deliveryApartment || null,
+      delivery_address: payload.isPickup || payload.addressUnknown ? null : payload.deliveryAddress,
+      delivery_apartment: payload.isPickup || payload.addressUnknown ? null : payload.deliveryApartment || null,
       delivery_date: payload.deliveryDate,
       delivery_time_from: timeSlot?.from ?? null,
       delivery_time_to: timeSlot?.to ?? null,
@@ -351,7 +376,12 @@ export async function POST(request: Request) {
       payment_status: "pending",
 
       admin_comment:
-        timeSlot?.id === "asap" ? "Клиент выбрал доставку «как можно скорее»" : null,
+        [
+          timeSlot?.id === "asap" && "Клиент выбрал доставку «как можно скорее»",
+          payload.addressUnknown && "Адрес клиент не знает — уточнить у получателя",
+        ]
+          .filter(Boolean)
+          .join(". ") || null,
     })
     .select()
     .single();
@@ -391,8 +421,14 @@ export async function POST(request: Request) {
 
   if (itemsError) {
     console.error("Ошибка записи состава заказа в Supabase:", itemsError);
-    // Заказ уже создан — не откатываем, но возвращаем предупреждение,
-    // чтобы это было видно в логах/мониторинге.
+    // Заказ уже создан — не откатываем. Но без состава его не собрать и не
+    // оплатить, поэтому студия должна узнать сразу, а не из журнала.
+    await notifyStaffTelegram(
+      `🚨 <b>Заказ ${escapeTelegramHtml(order.order_number)} записан без состава</b>\n\n` +
+        `Клиент: ${escapeTelegramHtml(payload.customerName)}, ${escapeTelegramHtml(payload.customerPhone)}\n` +
+        `Заказывал:\n${resolvedItems.map((i) => `• ${escapeTelegramHtml(i.name)} × ${i.quantity}`).join("\n")}\n` +
+        `Сумма: ${totalAmount} ₽. Позвоните клиенту и оформите заказ вручную.`
+    );
     return NextResponse.json(
       {
         orderId: order.id,
@@ -410,7 +446,9 @@ export async function POST(request: Request) {
   const deliveryTimeLabel = timeSlot?.label ?? payload.deliveryTimeSlot;
   const address = payload.isPickup
     ? "Самовывоз"
-    : `${payload.deliveryAddress}${payload.deliveryApartment ? `, кв. ${payload.deliveryApartment}` : ""}`;
+    : payload.addressUnknown
+      ? "уточнить у получателя"
+      : `${payload.deliveryAddress}${payload.deliveryApartment ? `, кв. ${payload.deliveryApartment}` : ""}`;
   const itemsCount = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
 
   notifyN8n({
@@ -451,7 +489,7 @@ export async function POST(request: Request) {
   const detailsForStaff =
     `Получатель: ${escapeTelegramHtml(recipientName)}, ${escapeTelegramHtml(recipientPhone)}\n` +
     `${payload.isPickup ? "🏪 <b>САМОВЫВОЗ</b>" : "🚚 Доставка"}: ${escapeTelegramHtml(payload.deliveryDate)}, ${escapeTelegramHtml(deliveryTimeLabel)}\n` +
-    `${payload.isPickup ? "Заберут из студии" : `Адрес: ${escapeTelegramHtml(address)}`}\n\n` +
+    `${payload.isPickup ? "Заберут из студии" : payload.addressUnknown ? `❗️ <b>Адрес неизвестен</b> — позвоните получателю${order.is_anonymous ? ", отправителя не называйте" : ""}` : `Адрес: ${escapeTelegramHtml(address)}`}\n\n` +
     `<b>Состав:</b>\n${itemsLines}\n` +
     (order.is_anonymous ? `\n🤫 <b>АНОНИМНО</b> — открытку не подписывать, курьеру не называть отправителя\n` : "") +
     (payload.cardText ? `\n<b>Текст открытки:</b> ${escapeTelegramHtml(payload.cardText)}\n` : "") +
@@ -481,7 +519,9 @@ export async function POST(request: Request) {
       detailsForStaff +
       `\nСумма: ${totalAmount} ₽\n\n` +
       (online
-        ? "Об оплате придёт отдельное сообщение. Если его нет через час — позвоните клиенту."
+        ? totalAmount > 0
+          ? "Об оплате придёт отдельное сообщение. Если его нет через час — позвоните клиенту."
+          : "Доплаты нет: заказ закрыт бонусами или промокодом."
         : "💳 Онлайн-оплаты на сайте пока нет: позвоните клиенту или напишите в Telegram, подтвердите заказ и договоритесь об оплате.")
   );
   if (staffNotified) {

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getPaymentOrder, PAID_STATUSES, DEAD_STATUSES } from "@/lib/payments/vtb";
 import { confirmPaidOrder } from "@/lib/payments/confirm";
+import { currentGatewayId } from "@/lib/payments/gateway-id";
 import { reportHealth } from "@/lib/health-report";
 
 export const runtime = "nodejs";
@@ -19,10 +20,9 @@ export const runtime = "nodejs";
 // Цена ошибки несимметрична: не заметить оплату — значит не собрать букет
 // человеку, который заплатил. Поэтому сверка идёт часто, а не раз в сутки.
 //
-// Берём только заказы, по которым платёж РЕАЛЬНО заводился в ВТБ
-// (payment_provider_id заполнен). Иначе сюда попали бы старые заказы,
-// созданные до появления онлайн-оплаты: они тоже в статусе pending, но в
-// шлюзе их нет, и каждый прогон давал бы ошибку на пустом месте.
+// Берём только заказы, у которых есть живая ссылка на оплату (payment_url).
+// Иначе сюда попали бы заказы без онлайн-оплаты: они тоже в статусе
+// pending, но в шлюзе их нет, и каждый прогон давал бы ошибку на пустом месте.
 // ================================================================
 
 const BATCH = 20;
@@ -69,9 +69,9 @@ export async function POST(request: Request) {
   try {
     const { data, error } = await supabaseAdmin
       .from("orders")
-      .select("id, order_number, payment_expires_at")
+      .select("id, order_number, payment_provider_id, payment_expires_at")
       .eq("payment_status", "pending")
-      .not("payment_provider_id", "is", null)
+      .not("payment_url", "is", null)
       .gt("created_at", since)
       .order("payment_checked_at", { ascending: true, nullsFirst: true })
       .limit(BATCH);
@@ -81,21 +81,24 @@ export async function POST(request: Request) {
     for (const order of data ?? []) {
       const now = new Date().toISOString();
       try {
-        const state = await getPaymentOrder(order.order_number);
+        const gatewayId = currentGatewayId(order) ?? order.order_number;
+        const state = await getPaymentOrder(gatewayId);
 
         if (PAID_STATUSES.has(state.status)) {
-          await confirmPaidOrder(order.order_number, state.amount);
+          await confirmPaidOrder(order.order_number, state.amount, { via: "bank", gatewayId });
           confirmed += 1;
           continue;
         }
 
         if (DEAD_STATUSES.has(state.status)) {
-          // Ссылка истекла или заказ отменён в шлюзе. Отмечаем, чтобы не
-          // сверять его снова: оплата по нему уже не придёт. Сам заказ
-          // остаётся в базе — клиент может начать оплату заново.
+          // Ссылка истекла или закрыта. Убираем её, чтобы не сверять снова:
+          // оплата по ней уже не придёт. Заказ остаётся НЕоплаченным
+          // (pending), а не «failed»: с «failed» пропадала кнопка «Оплатить»,
+          // сотрудник не мог отметить оплату вручную, а деньги по новой
+          // ссылке не засчитались бы вовсе.
           await supabaseAdmin
             .from("orders")
-            .update({ payment_status: "failed", payment_checked_at: now })
+            .update({ payment_url: null, payment_expires_at: null, payment_checked_at: now })
             .eq("id", order.id)
             .eq("payment_status", "pending");
           closed += 1;

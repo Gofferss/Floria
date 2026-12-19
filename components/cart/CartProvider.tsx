@@ -35,6 +35,8 @@ type CartContextValue = {
   isDrawerOpen: boolean;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
   updateQuantity: (id: string, quantity: number) => void;
+  /** Обновить название, цену и наличие по каталогу; null — букета больше нет. */
+  syncItems: (fresh: Map<string, Partial<CartItem> | null>) => void;
   removeItem: (id: string) => void;
   clear: () => void;
   openDrawer: () => void;
@@ -87,6 +89,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const syncItems = useCallback((fresh: Map<string, Partial<CartItem> | null>) => {
+    setItems((prev) =>
+      prev.flatMap((i) => {
+        const f = fresh.get(i.id);
+        return f === null ? [] : f ? [{ ...i, ...f }] : [i];
+      })
+    );
+  }, []);
+
   const removeItem = useCallback((id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
   }, []);
@@ -111,6 +122,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     isDrawerOpen,
     addItem,
     updateQuantity,
+    syncItems,
     removeItem,
     clear,
     openDrawer,

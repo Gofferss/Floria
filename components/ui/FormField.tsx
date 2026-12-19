@@ -16,7 +16,7 @@ export function FormField({ label, htmlFor, required, error, hint, children }: F
       </label>
       {children}
       {error ? (
-        <p className="mt-1.5 font-body text-xs text-red-600">{error}</p>
+        <p data-field-error className="mt-1.5 font-body text-xs text-red-600">{error}</p>
       ) : hint ? (
         <p className="mt-1.5 font-body text-xs text-ink/50">{hint}</p>
       ) : null}

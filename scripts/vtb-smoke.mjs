@@ -89,7 +89,7 @@ const createResponse = await fetch(`${base}/v1/orders`, {
     orderName: "Проверка связи",
     expire,
     returnPaymentData: "sbp",
-    amount: { value: 1, code: "RUB" },
+    amount: { value: 2, code: "RUB" },
     returnUrl: "https://floria-simferopol.ru/orders",
     customer: { customerId: orderId, phone: "79780000000", email: "test@floria-simferopol.ru" },
     bundle: {
@@ -97,16 +97,20 @@ const createResponse = await fetch(`${base}/v1/orders`, {
       // price и amount здесь ЧИСЛА, в отличие от суммы заказа выше —
       // так требует шлюз. Ставка берётся из той же переменной, что и в
       // боевом коде, иначе проверка проверяла бы не то, что работает.
+      // Состав полей тот же, что в lib/payments/vtb.ts: букет и доставка.
       items: [
-        {
-          positionId: 1,
-          name: "Проверка связи",
-          price: 1,
-          quantity: 1,
-          amount: 1,
-          taxParams: { taxType: process.env.VTB_TAX_TYPE?.trim() || "none" },
-        },
-      ],
+        { name: "Проверка связи", paymentSubject: 1 },
+        { name: "Доставка", paymentSubject: 4 },
+      ].map((item, index) => ({
+        ...item,
+        positionId: index + 1,
+        price: 1,
+        quantity: 1,
+        amount: 1,
+        measure: 0,
+        taxParams: { taxType: process.env.VTB_TAX_TYPE?.trim() || "none", taxSum: 0 },
+        paymentType: "full_prepayment",
+      })),
     },
   }),
 });

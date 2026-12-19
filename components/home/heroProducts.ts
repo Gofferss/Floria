@@ -32,7 +32,11 @@ export type HeroPhoto = {
  * фото читалась бы как цена букета.
  */
 export async function getHeroPool(slots: number, perSlot: number): Promise<HeroPhoto[][]> {
-  const bouquets = (await getProducts()).filter((p: Product) => p.images.length > 0 && p.pricingMode === "bouquet");
+  const all = (await getProducts()).filter((p: Product) => p.images.length > 0 && p.pricingMode === "bouquet");
+  // Рядом с фото написано «Привезём сегодня» — показываем букеты, которые
+  // правда можно привезти сегодня. Мало таких — берём все, иначе окна опустеют.
+  const today = all.filter((p) => p.availabilityMode === "in_stock");
+  const bouquets = today.length >= slots * 2 ? today : all;
   const pool: HeroPhoto[][] = [];
 
   for (let s = 0; s < slots; s++) {

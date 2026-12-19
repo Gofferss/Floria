@@ -227,6 +227,23 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   return mapRow(data as unknown as ProductRow);
 }
 
+/**
+ * Товары из корзины одним запросом. В отличие от остальных функций при сбое
+ * базы бросает ошибку: пустой ответ здесь значил бы «букетов больше нет», и
+ * форма заказа очистила бы человеку корзину.
+ */
+export async function getProductsForCart(slugs: string[]): Promise<Map<string, Product>> {
+  if (slugs.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .in("slug", slugs)
+    .eq("is_active", true);
+
+  if (error) throw new Error(`сверка корзины: ${error.message}`);
+  return new Map((data as unknown as ProductRow[]).map((row) => [row.slug, mapRow(row)]));
+}
+
 /** Товары одной категории (по слагу категории) */
 export async function getProductsByCategory(categorySlug: string): Promise<Product[]> {
   const { data, error } = await supabase

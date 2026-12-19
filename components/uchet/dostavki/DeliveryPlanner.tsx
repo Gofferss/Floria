@@ -30,7 +30,7 @@ const STATUS: Record<string, string> = {
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Simferopol" });
 const dayAt = (n: number) => dayFmt.format(new Date(Date.now() + n * 86_400_000));
 
-const windowLabel = (s: PlanStop) => (s.timeFrom && s.timeTo ? `${s.timeFrom}–${s.timeTo}` : s.timeFrom ? `к ${s.timeFrom}` : "в течение дня");
+const windowLabel = (s: PlanStop) => (s.timeFrom && s.timeTo ? `${s.timeFrom}–${s.timeTo}` : s.timeFrom ? `к ${s.timeFrom}` : s.source === "site" ? "срочно" : "в течение дня");
 const bySeq = (a: PlanStop, b: PlanStop) => (a.seq ?? 999) - (b.seq ?? 999) || (a.timeFrom ?? "99").localeCompare(b.timeFrom ?? "99");
 
 type Props = {

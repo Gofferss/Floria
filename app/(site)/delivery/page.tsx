@@ -19,6 +19,7 @@ import {
   TIME_SLOTS,
 } from "@/lib/checkout";
 import { CONTACTS } from "@/lib/contacts";
+import { onlinePaymentEnabled } from "@/lib/payments/online";
 
 const currency = new Intl.NumberFormat("ru-RU", {
   style: "currency",
@@ -35,7 +36,11 @@ export const metadata: Metadata = {
 // чтобы информация на странице не разошлась с реальными вариантами в корзине.
 const namedSlots = TIME_SLOTS.filter((slot) => slot.from && slot.to);
 
+// Раздел об оплате зависит от ключей банка на сервере — считаем на каждый заход.
+export const dynamic = "force-dynamic";
+
 export default function DeliveryPage() {
+  const online = onlinePaymentEnabled();
   return (
     <>
       <PageHeader
@@ -78,7 +83,7 @@ export default function DeliveryPage() {
                   {currency.format(DELIVERY_PRICE)}.
                 </Bullet>
                 <Bullet>
-                  Срочная доставка «как можно скорее» — плюс{" "}
+                  Срочная доставка «как можно скорее» в день заказа — плюс{" "}
                   {currency.format(ASAP_SURCHARGE)}: курьер выезжает отдельно, вне общего
                   маршрута.
                 </Bullet>
@@ -109,7 +114,7 @@ export default function DeliveryPage() {
                 ))}
               </div>
               <p className="mt-4 font-body text-sm leading-relaxed text-ink/60">
-                Есть и вариант «как можно скорее» — соберём и отправим ближайшим рейсом,
+                Для заказа на сегодня есть вариант «как можно скорее» — соберём и отправим ближайшим рейсом,
                 доплата {currency.format(ASAP_SURCHARGE)} за отдельный выезд курьера.
               </p>
               <p className="mt-3 font-body text-sm leading-relaxed text-ink/60">
@@ -133,14 +138,14 @@ export default function DeliveryPage() {
 
             <InfoBlock title="Не знаете адрес получателя?">
               <p className="font-body text-sm leading-relaxed text-ink/70">
-                Это обычная ситуация с сюрпризами. Оставьте в заказе только имя и телефон
-                получателя — мы сами свяжемся с ним, аккуратно уточним удобные адрес и время,
-                не раскрывая, от кого букет.
+                Это обычная ситуация с сюрпризами. Укажите в заказе имя и телефон получателя и
+                отметьте «Не знаю адрес» — мы сами свяжемся с ним и аккуратно уточним, куда и
+                когда привезти букет.
               </p>
               <ul className="mt-4 flex flex-col gap-3">
-                <Bullet>Не говорим, кто отправитель, если вы этого не просили</Bullet>
+                <Bullet>Не скажем, от кого букет, если отметите в заказе «анонимно»</Bullet>
                 <Bullet>Согласуем время, чтобы получатель точно был на месте</Bullet>
-                <Bullet>Сообщим вам, когда букет будет вручён</Bullet>
+                <Bullet>Напишем вам в Telegram-бот, когда букет будет вручён</Bullet>
               </ul>
             </InfoBlock>
 
@@ -164,8 +169,9 @@ export default function DeliveryPage() {
             Способы оплаты
           </h2>
           <p className="mt-3 max-w-2xl font-body text-base leading-relaxed text-ink/60">
-            Выберите удобный вариант при оформлении заказа. Чек присылаем в мессенджер или на
-            почту.
+            {online
+              ? "Заказ на сайте оплачивается сразу: картой или через СБП на странице банка ВТБ. Чек придёт на почту. Удобнее перевод или наличные — позвоните, оформим заказ по телефону."
+              : "Оформите заказ на сайте — мы позвоним или напишем в Telegram и договоримся, как удобнее заплатить. Чек пришлём на почту."}
           </p>
 
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
@@ -202,7 +208,8 @@ export default function DeliveryPage() {
             <h3 className="font-display text-base font-semibold text-ink">Про бонусы</h3>
             <p className="mt-2 font-body text-sm leading-relaxed text-ink/70">
               За каждый заказ начисляем бонусы на счёт в личном кабинете — 1 бонус равен 1 ₽.
-              Списать их можно при следующей покупке прямо в корзине, частично или полностью.
+              Списать их можно при оформлении следующего заказа, частично или полностью. Для этого
+              войдите в личный кабинет.
             </p>
           </div>
         </section>

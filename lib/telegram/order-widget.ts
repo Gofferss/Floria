@@ -61,13 +61,15 @@ function money(n: number): string {
 export function buildOrderWidgetData(o: Omit<WidgetOrder, "id" | "customer_widget_chat_id" | "customer_widget_message_id">): string {
   const when = [
     o.delivery_date ? dayFmt.format(new Date(`${o.delivery_date}T00:00:00Z`)) : null,
-    o.delivery_time_from && o.delivery_time_to ? `${o.delivery_time_from.slice(0, 5)}–${o.delivery_time_to.slice(0, 5)}` : null,
+    o.delivery_time_from && o.delivery_time_to ? `${o.delivery_time_from.slice(0, 5)}–${o.delivery_time_to.slice(0, 5)}` : "как можно скорее",
   ]
     .filter(Boolean)
     .join(", ");
   const address = o.is_pickup
     ? ""
-    : cut(`${o.delivery_address ?? ""}${o.delivery_apartment ? `, кв. ${o.delivery_apartment}` : ""}`, 80);
+    : !o.delivery_address
+      ? "уточняем у получателя"
+      : cut(`${o.delivery_address}${o.delivery_apartment ? `, кв. ${o.delivery_apartment}` : ""}`, 80);
   const items = (o.order_items ?? []).map((it) => `${cut(it.product_name, 56)} × ${it.quantity}`);
   let lines = items.length > MAX_ITEMS ? [...items.slice(0, MAX_ITEMS - 1), `и ещё ${items.length - (MAX_ITEMS - 1)}`] : items;
 

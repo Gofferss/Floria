@@ -82,6 +82,16 @@ export function isSlotOver(slotId: string, deliveryDate: string, now?: Date): bo
   return studio.getUTCHours() >= Number(slot.to.slice(0, 2)) - SLOT_HOURS_LEFT;
 }
 
+/**
+ * «Как можно скорее» есть только у заказа на сегодня. Раньше его можно было
+ * выбрать на любую дату: за букет через неделю брали 150 ₽ «за срочность»,
+ * а курьер не знал, к какому часу его везти.
+ */
+export function isAsapAvailable(deliveryDate: string, now?: Date): boolean {
+  const studio = studioNow(now);
+  return deliveryDate === toISODate(studio) && studio.getUTCHours() < SAME_DAY_CUTOFF_HOUR;
+}
+
 /** Стоимость доставки: самовывоз бесплатно, срочность — с надбавкой. */
 export function calcDeliveryPrice(options: { isPickup: boolean; timeSlot: string; itemsTotal: number }): number {
   if (options.isPickup || options.itemsTotal === 0) return 0;
@@ -112,6 +122,8 @@ export type CheckoutPayload = {
   deliveryDate: string;
   deliveryTimeSlot: string;
   deliveryAddress: string;
+  /** Адрес узнает студия у получателя. Только если получатель — не сам заказчик. */
+  addressUnknown?: boolean;
   deliveryApartment: string;
   courierComment: string;
   cardText: string;

@@ -3,6 +3,7 @@
 import { createSupabaseServerClient } from "@/lib/auth/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { inSeasonFilter } from "@/lib/season";
+import { orderTitle } from "@/lib/product-title";
 
 // ================================================================
 // «Повторить заказ» из личного кабинета.
@@ -71,7 +72,7 @@ export async function repeatOrder(orderId: string): Promise<RepeatResult> {
 
   const { data: products } = await supabaseAdmin
     .from("products")
-    .select("id, slug, name, price, images, availability_mode")
+    .select("id, slug, name, nickname, price, images, availability_mode")
     .in("id", productIds.length ? productIds : ["00000000-0000-0000-0000-000000000000"])
     .eq("is_active", true)
     .or(inSeasonFilter());
@@ -97,7 +98,7 @@ export async function repeatOrder(orderId: string): Promise<RepeatResult> {
       // Тот же формат ключа, что и в остальной корзине: слаг + размер.
       id: `${product.slug}__std`,
       productSlug: product.slug as string,
-      name: product.name as string,
+      name: orderTitle({ name: product.name as string, nickname: product.nickname as string | null }),
       size: "Стандарт",
       price: Number(product.price) || 0,
       quantity: Math.max(Number(row.quantity) || 1, 1),

@@ -5,6 +5,7 @@ import { PhotoPlaceholder } from "@/components/ui/PhotoPlaceholder";
 import { CartIcon } from "@/components/ui/Icons";
 import { useCart } from "@/components/cart/CartProvider";
 import { trackEvent } from "@/lib/analytics/track";
+import { orderTitle } from "@/lib/product-title";
 import type { Product } from "@/lib/products";
 
 const currency = new Intl.NumberFormat("ru-RU", {
@@ -25,10 +26,12 @@ export function ProductCard({ product }: { product: Product }) {
     addItem({
       id: `${product.slug}__${defaultSize.id}`,
       productSlug: product.slug,
-      name: product.name,
+      name: orderTitle(product),
       size: defaultSize.label,
       price: product.basePrice + defaultSize.priceModifier,
       image: coverImage,
+      // Без этого форма заказа не знала, что букет «под заказ», и предлагала сегодня.
+      availabilityMode: product.availabilityMode,
     });
   }
 

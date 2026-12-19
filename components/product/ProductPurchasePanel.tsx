@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import { CartIcon } from "@/components/ui/Icons";
 import { trackEvent } from "@/lib/analytics/track";
+import { MADE_TO_ORDER_LEAD_DAYS, SAME_DAY_CUTOFF_HOUR } from "@/lib/checkout";
+import { orderTitle } from "@/lib/product-title";
 import type { Product } from "@/lib/products";
 
 const currency = new Intl.NumberFormat("ru-RU", {
@@ -31,7 +33,7 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
       {
         id: `${product.slug}__${selectedSize.id}`,
         productSlug: product.slug,
-        name: product.name,
+        name: orderTitle(product),
         size: selectedSize.label,
         price: unitPrice,
         image: product.images[0],
@@ -122,7 +124,9 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
       </div>
 
       <p className="mt-4 font-body text-xs text-ink/50">
-        Доставка сегодня при заказе до 18:00. Точную дату и время укажете при оформлении.
+        {product.availabilityMode === "made_to_order"
+          ? `Букет под заказ: привезём не раньше чем через ${MADE_TO_ORDER_LEAD_DAYS} дня, цветы закупаем специально для вас. Дату и время выберете при оформлении.`
+          : `Есть в наличии: доставим сегодня при заказе до ${SAME_DAY_CUTOFF_HOUR}:00. Дату и время выберете при оформлении.`}
       </p>
     </div>
   );
