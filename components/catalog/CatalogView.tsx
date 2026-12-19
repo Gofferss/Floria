@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FilterPanel } from "@/components/catalog/FilterPanel";
 import { ProductCard } from "@/components/catalog/ProductCard";
+import { GameSpot } from "@/components/game/GameSpot";
 import { AmbientGlow } from "@/components/ui/AmbientGlow";
 import { CloseIcon } from "@/components/ui/Icons";
 import type { Category } from "@/lib/categories";
@@ -16,6 +17,9 @@ type CatalogViewProps = {
   initialCategorySlug?: string;
   initialQuery?: string;
 };
+
+/** На какой по счёту карточке лежит находка игры (с нуля). */
+const GAME_CARD = 7;
 
 export function CatalogView({
   products,
@@ -198,8 +202,14 @@ export function CatalogView({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-3 lg:gap-6">
-              {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {filteredProducts.map((product, i) => (
+                <div key={product.id} className="relative grid">
+                  <ProductCard product={product} />
+                  {/* Находка игры — на краю одной из карточек; при коротком списке — на последней. */}
+                  {i === Math.min(GAME_CARD, filteredProducts.length - 1) && (
+                    <GameSpot spot="catalog" className="absolute -right-2 -top-4 z-10" />
+                  )}
+                </div>
               ))}
             </div>
           )}

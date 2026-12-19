@@ -24,7 +24,12 @@ type OrderSummaryPanelProps = {
   bonusInput: string;
   onBonusInputChange: (value: string) => void;
   bonusApplied: number;
+  /** Сколько можно списать на этот заказ. */
   availableBonus: number;
+  /** Занято в другом неоплаченном заказе. */
+  heldBonus: number;
+  /** Какую часть букетов можно оплатить бонусами, %. */
+  bonusPercent: number;
   isLoggedIn: boolean;
   total: number;
   onSubmit: () => void;
@@ -51,6 +56,8 @@ export function OrderSummaryPanel({
   onBonusInputChange,
   bonusApplied,
   availableBonus,
+  heldBonus,
+  bonusPercent,
   isLoggedIn,
   total,
   onSubmit,
@@ -164,8 +171,16 @@ export function OrderSummaryPanel({
               </button>
             </div>
             <p className="mt-1.5 font-body text-xs text-ink/50">
-              Доступно {availableBonus} бонусов · 1 бонус = 1 ₽
+              {availableBonus > 0
+                ? `На этот заказ можно списать ${availableBonus} ₽${bonusPercent < 100 ? `: бонусами оплачивают до ${bonusPercent}% стоимости букетов` : ""}.`
+                : "Свободных бонусов пока нет."}{" "}
+              1 бонус = 1 ₽
             </p>
+            {heldBonus > 0 && (
+              <p className="mt-1 font-body text-xs text-ink/50">
+                {heldBonus} ₽ бонусами отложены на другой ваш заказ, он пока не оплачен.
+              </p>
+            )}
           </>
         ) : (
           <div className="mt-2 rounded-xl border border-dashed border-lavender-200 bg-lavender-50/60 px-4 py-3">
@@ -244,7 +259,7 @@ export function OrderSummaryPanel({
       <p className="mt-3 text-center font-body text-xs text-ink/40">
         {onlinePayment
           ? "Оплата картой или через СБП на следующем шаге, на странице банка ВТБ"
-          : "Оплата — после подтверждения: позвоним или напишем в Telegram"}
+          : "Оплата — после подтверждения: свяжемся, как вы выбрали"}
       </p>
     </div>
   );

@@ -98,6 +98,36 @@ export function calcDeliveryPrice(options: { isPickup: boolean; timeSlot: string
   return DELIVERY_PRICE + (options.timeSlot === "asap" ? ASAP_SURCHARGE : 0);
 }
 
+/**
+ * Больше стольких бонусов заказ не примет: доля от букетов после скидки.
+ * Доставку бонусами не оплачивают — так же считает касса. Одна функция для
+ * формы и сервера, чтобы суммы не разошлись.
+ */
+export function maxBonusForOrder(options: { itemsTotal: number; discount: number; percent: number }): number {
+  return Math.floor((Math.max(options.itemsTotal - options.discount, 0) * options.percent) / 100);
+}
+
+/** Куда удобнее звонить или писать. Ключи — как в базе (миграция 051). */
+export const CONTACT_WAYS = [
+  { id: "call", label: "Звонок", soon: "позвоним", todo: "позвоните клиенту" },
+  { id: "telegram", label: "Telegram", soon: "напишем в Telegram", todo: "напишите клиенту в Telegram" },
+  { id: "whatsapp", label: "WhatsApp", soon: "напишем в WhatsApp", todo: "напишите клиенту в WhatsApp" },
+  { id: "max", label: "MAX", soon: "напишем в MAX", todo: "напишите клиенту в MAX" },
+] as const;
+
+export type ContactWay = (typeof CONTACT_WAYS)[number]["id"];
+export const isContactWay = (value: unknown): value is ContactWay => CONTACT_WAYS.some((w) => w.id === value);
+/** Старый заказ без выбора — звоним, как и раньше. */
+export const contactWay = (value: unknown) => CONTACT_WAYS.find((w) => w.id === value) ?? CONTACT_WAYS[0];
+
+/** Ссылка, по которой флорист сразу позвонит или откроет чат. У MAX ссылки по номеру нет. */
+export function contactHref(way: ContactWay, phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (way === "telegram") return `https://t.me/+${digits}`;
+  if (way === "whatsapp") return `https://wa.me/${digits}`;
+  return way === "call" ? `tel:+${digits}` : null;
+}
+
 export type CheckoutItem = {
   productSlug: string;
   name: string;
@@ -116,6 +146,10 @@ export type CheckoutPayload = {
   customerPhone: string;
   /** Нужна для фискального чека по 54-ФЗ — ОФД отправляет его именно сюда. */
   customerEmail: string;
+  /** Куда удобнее звонить или писать. Нет — вкладку открыли до выкладки, звоним. */
+  contactVia?: ContactWay;
+  /** Просит связаться, чтобы уточнить букет. */
+  contactRequest?: boolean;
   isRecipientSelf: boolean;
   recipientName: string;
   recipientPhone: string;

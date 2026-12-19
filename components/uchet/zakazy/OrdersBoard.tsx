@@ -7,6 +7,7 @@ import { setOrderFloristAccepted, updateOrderStatus, type OrderStatus } from "@/
 import type { WorkOrder } from "@/lib/uchet/order-queries";
 import { formatMoney } from "@/lib/uchet/format";
 import { channelLabel } from "@/lib/uchet/order-contact";
+import { ContactLink } from "@/components/orders/ContactLink";
 import { ui } from "@/components/uchet/ui";
 import { useToast } from "@/components/uchet/Toast";
 import { CloseButton, Panel } from "@/components/uchet/Overlay";
@@ -333,6 +334,15 @@ export function OrderPanel({ order: o, onClose }: { order: WorkOrder; onClose: (
                 ? "не подключён — фото и новости по заказу сообщайте сами"
                 : "не удалось проверить"}
           </dd>
+          {o.source === "site" && (
+            <>
+              <dt className="text-zinc-500">Связь</dt>
+              <dd>
+                <ContactLink via={o.contactVia} phone={o.customerPhone} className="font-semibold text-lavender-700 underline underline-offset-2" />
+                {o.contactRequest && <span className="block font-semibold text-amber-800">Просит уточнить букет до сборки</span>}
+              </dd>
+            </>
+          )}
           {!o.isPickup && (
             <>
               <dt className="text-zinc-500">Куда</dt>

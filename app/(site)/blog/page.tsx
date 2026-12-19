@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BlogCard } from "@/components/blog/BlogCard";
 import { BloomMark } from "@/components/ui/BloomMark";
+import { GameSpot } from "@/components/game/GameSpot";
 import { getPublishedPosts } from "@/lib/blog";
 
 export const metadata: Metadata = {
@@ -18,7 +19,8 @@ export default async function BlogPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <div className="mb-10 lg:mb-14">
+      <div className="relative mb-10 lg:mb-14">
+        <GameSpot spot="blog" className="absolute -bottom-9 right-2 z-10 sm:right-[18%]" />
         <span className="font-display text-xs font-semibold uppercase tracking-widest text-gold-600">
           Журнал Floria
         </span>

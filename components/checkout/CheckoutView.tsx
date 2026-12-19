@@ -19,14 +19,17 @@ import { trackEvent } from "@/lib/analytics/track";
 import { CARD_TEXT_MAX, NO_FILM, composeCardText, isValidFilmTime, type CardFilm } from "@/lib/card-message";
 import {
   calcDeliveryPrice,
+  contactWay,
   earliestDeliveryDate,
   isAsapAvailable,
   isSlotOver,
+  maxBonusForOrder,
   studioNow,
   SAME_DAY_CUTOFF_HOUR,
   isValidPhone,
   isValidEmail,
   type CheckoutPayload,
+  type ContactWay,
 } from "@/lib/checkout";
 
 type FormErrors = Partial<
@@ -61,6 +64,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const [contactVia, setContactVia] = useState<ContactWay>("call");
+  const [contactRequest, setContactRequest] = useState(false);
   const [isRecipientSelf, setIsRecipientSelf] = useState(true);
   const [recipientName, setRecipientName] = useState("");
   const [recipientPhone, setRecipientPhone] = useState("");
@@ -107,6 +112,9 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   // баланс только текущего пользователя, то же самое проверяет и
   // /api/orders на момент оформления.
   const [availableBonus, setAvailableBonus] = useState(0);
+  /** Бонусы, занятые в другом ещё не оплаченном заказе. */
+  const [heldBonus, setHeldBonus] = useState(0);
+  const [bonusPercent, setBonusPercent] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {
@@ -132,6 +140,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         if (cancelled) return;
         setIsLoggedIn(Boolean(result?.loggedIn));
         setAvailableBonus(Number(result?.bonusBalance) || 0);
+        setHeldBonus(Number(result?.held) || 0);
+        setBonusPercent(Number(result?.maxPercent) || 0);
       } catch (error) {
         console.error("Не удалось получить баланс бонусов:", error);
         if (!cancelled) {
@@ -215,11 +225,10 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   }, [timeSlot, deliveryDate]);
 
   const deliveryPrice = calcDeliveryPrice({ isPickup, timeSlot, itemsTotal: subtotal });
-  // Бонусы ограничены суммой ПОСЛЕ скидки по промокоду — тот же порядок,
-  // что и на сервере (см. /api/orders), иначе тут показали бы клиенту
-  // лимит бонусов больше, чем сервер реально позволит списать.
+  // Предел бонусов считает та же функция, что и на сервере (см.
+  // /api/orders): показать больше, чем он спишет, значит обмануть.
   const amountAfterDiscount = Math.max(subtotal + deliveryPrice - promoDiscount, 0);
-  const maxBonus = Math.min(availableBonus, amountAfterDiscount);
+  const maxBonus = Math.min(availableBonus, maxBonusForOrder({ itemsTotal: subtotal, discount: promoDiscount, percent: bonusPercent }));
   // Целые бонусы — как считает сервер: иначе итог разошёлся бы на копейки.
   const bonusApplied = Math.min(Math.max(Math.round(Number(bonusInput) || 0), 0), maxBonus);
   const total = Math.max(amountAfterDiscount - bonusApplied, 0);
@@ -360,6 +369,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
       customerName,
       customerPhone,
       customerEmail: customerEmail.trim(),
+      contactVia,
+      contactRequest,
       isRecipientSelf,
       recipientName: isRecipientSelf ? customerName : recipientName,
       recipientPhone: isRecipientSelf ? customerPhone : recipientPhone,
@@ -468,7 +479,10 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
         {nothingToPay ? (
           <p className="mt-3 font-body text-base leading-relaxed text-ink/60">
             Доплачивать ничего не нужно: заказ закрыт бонусами или промокодом и уже передан
-            флористу. Если понадобится что-то уточнить, позвоним на {customerPhone}.
+            флористу.{" "}
+            {contactRequest
+              ? `Скоро ${contactWay(contactVia).soon}, чтобы уточнить букет. Ваш номер: ${customerPhone}.`
+              : `Если понадобится что-то уточнить, ${contactWay(contactVia).soon}. Ваш номер: ${customerPhone}.`}
           </p>
         ) : paymentFailed ? (
           // Сюда попадают, только если заказ создался, а платёж — нет.
@@ -486,8 +500,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
           </p>
         ) : !onlinePayment ? (
           <p className="mt-3 font-body text-base leading-relaxed text-ink/60">
-            Скоро позвоним на {customerPhone} или напишем в Telegram, чтобы подтвердить
-            заказ и договориться об оплате. Спасибо, что выбрали Floria!
+            Скоро {contactWay(contactVia).soon}, чтобы {contactRequest ? "уточнить букет" : "подтвердить заказ"} и
+            договориться об оплате. Ваш номер: {customerPhone}. Спасибо, что выбрали Floria!
           </p>
         ) : (
           <p className="mt-3 font-body text-base leading-relaxed text-ink/60">
@@ -565,6 +579,15 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             onNameChange={setCustomerName}
             onPhoneChange={setCustomerPhone}
             onEmailChange={setCustomerEmail}
+            contactVia={contactVia}
+            onContactViaChange={setContactVia}
+            contactRequest={contactRequest}
+            onContactRequestChange={setContactRequest}
+            contactHint={
+              onlinePayment
+                ? "Обратимся, только если понадобится что-то уточнить."
+                : "Свяжемся сами: подтвердим заказ и договоримся об оплате."
+            }
             errors={{
               name: errors.customerName,
               phone: errors.customerPhone,
@@ -638,6 +661,8 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
             onBonusInputChange={setBonusInput}
             bonusApplied={bonusApplied}
             availableBonus={maxBonus}
+            heldBonus={heldBonus}
+            bonusPercent={bonusPercent}
             isLoggedIn={isLoggedIn}
             total={serverTotal ?? total}
             onSubmit={handleSubmit}

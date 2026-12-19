@@ -7,6 +7,7 @@ import { ProductCard } from "@/components/catalog/ProductCard";
 import { ProductViewTracker } from "@/components/analytics/ProductViewTracker";
 import { ProductSchema } from "@/components/seo/ProductSchema";
 import { ArrowRightIcon } from "@/components/ui/Icons";
+import { GameSpot } from "@/components/game/GameSpot";
 import { getCategories } from "@/lib/categories";
 import { getProductBySlug, getProductSlugs, getRelatedProducts } from "@/lib/products";
 import { isInSeason, returnsInPhrase } from "@/lib/season";
@@ -128,7 +129,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </div>
 
           {/* Состав */}
-          <div className="mt-8 border-t border-lavender-100 pt-8">
+          <div className="relative mt-8 border-t border-lavender-100 pt-8">
+            <GameSpot spot="bouquet" className="absolute right-2 top-5" />
             <h2 className="font-display text-sm font-semibold text-ink">Состав букета</h2>
             <ul className="mt-3 flex flex-col gap-2">
               {product.composition.map((item) => (

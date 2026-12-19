@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { GameSettings } from "@/components/admin/holidays/GameSettings";
 import { previewLook } from "@/lib/actions/holidays";
+import { FINDS, gameKey } from "@/lib/game";
+import { readGame } from "@/lib/game-server";
 import { requireStaffUser } from "@/lib/auth/server";
 import { PLAIN_LOOK } from "@/lib/holiday-now";
 import { HOLIDAYS, holidayOn, nextRun, type HolidayLook } from "@/lib/holidays";
@@ -25,6 +28,9 @@ export default async function AdminHolidaysPage() {
   const off = process.env.HOLIDAY_LOOK?.trim().toLowerCase() === "off";
   const current = off ? null : holidayOn();
   const rows = HOLIDAYS.map((h) => ({ h, run: nextRun(h) })).sort((a, b) => a.run.from.localeCompare(b.run.from));
+  // Игра — у ближайшего праздника: он идёт сейчас или будет следующим.
+  const near = rows[0];
+  const game = await readGame(gameKey(near.h, near.run));
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
@@ -57,6 +63,23 @@ export default async function AdminHolidaysPage() {
           <PreviewButton look={PLAIN_LOOK} />
         </li>
       </ul>
+
+      <section className="mt-12">
+        <h2 className="font-display text-xl font-bold text-ink">
+          Игра «{FINDS[near.h.look].title}» — {near.h.name}
+        </h2>
+        <p className="mt-2 max-w-2xl font-body text-sm text-ink/60">
+          Покупатель ищет пять находок на главной, в каталоге, на странице букета, в доставке и в блоге, входит по номеру телефона и забирает
+          бонусы. Один подарок на номер и на личный кабинет: второй раз не получить, сколько ни нажимай.
+          {current?.key !== near.h.key && " Вид этого праздника ещё не включился: чтобы проверить игру, нажмите «Посмотреть» в списке выше."}
+        </p>
+        <GameSettings
+          key={`${near.h.key}-${game?.mode}-${game?.gift}-${game?.maxGifts}`}
+          holidayKey={near.h.key}
+          saved={{ mode: game?.mode ?? "off", gift: game?.gift ?? 200, maxGifts: game?.maxGifts ?? 100 }}
+          given={game?.given ?? 0}
+        />
+      </section>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { AssembledPhoto } from "@/components/admin/orders/AssembledPhoto";
 import { MarkOrderPaid } from "@/components/admin/orders/MarkOrderPaid";
 import { SetOrderAddress } from "@/components/admin/orders/SetOrderAddress";
 import { isTelegramLinked } from "@/lib/telegram/bot-link";
+import { ContactLink } from "@/components/orders/ContactLink";
 import type { OrderStatus } from "@/lib/actions/orders";
 
 export const metadata: Metadata = {
@@ -58,6 +59,8 @@ type OrderDetail = {
   admin_comment: string | null;
   created_at: string;
   florist_accepted_at: string | null;
+  contact_via: string | null;
+  contact_request: boolean;
 };
 
 type OrderItemRow = {
@@ -154,7 +157,20 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
           )}
           {telegram === false && (
             <p className="mt-2 inline-flex rounded-full bg-amber-50 px-3 py-1 font-body text-xs font-semibold text-amber-900">
-              Telegram-бот не подключён — фото и этапы через бот не дойдут
+              Telegram-бот не подключён — фото и новости отправьте сами
+            </p>
+          )}
+          <p className="mt-3 font-body text-sm text-ink/60">
+            Связаться:{" "}
+            <ContactLink
+              via={detail.contact_via}
+              phone={detail.customer_phone}
+              className="font-medium text-gold-700 underline underline-offset-2"
+            />
+          </p>
+          {detail.contact_request && (
+            <p className="mt-2 rounded-xl bg-gold-500/10 px-3 py-2 font-body text-sm font-semibold text-ink">
+              Просит уточнить букет — свяжитесь до сборки
             </p>
           )}
 

@@ -6,6 +6,9 @@ import { LocalBusinessSchema } from "@/components/seo/LocalBusinessSchema";
 import { DevNoticePopup } from "@/components/info/DevNoticePopup";
 import { PreviewBar } from "@/components/holiday/PreviewBar";
 import { activeHoliday } from "@/lib/holiday-now";
+import { GameProvider } from "@/components/game/GameProvider";
+import { GamePanel } from "@/components/game/GamePanel";
+import { currentGame } from "@/lib/game-server";
 
 /**
  * Обвязка магазина: шапка, подвал, корзина, разметка для поисковиков.
@@ -16,19 +19,22 @@ import { activeHoliday } from "@/lib/holiday-now";
  * группе со своим каркасом. Адреса страниц от группы не меняются.
  */
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const { holiday, preview } = await activeHoliday();
+  const [{ holiday, preview }, game] = await Promise.all([activeHoliday(), currentGame()]);
   const winter = holiday?.look === "winter";
 
   return (
     <>
       <LocalBusinessSchema />
       <CartProvider>
-        <Header hat={winter} />
-        <main>{children}</main>
-        <Footer snow={winter} />
-        <CartDrawer />
-        <DevNoticePopup />
-        {preview && <PreviewBar name={holiday?.name ?? "Обычный вид"} />}
+        <GameProvider game={game}>
+          <Header hat={winter} />
+          <main>{children}</main>
+          <Footer snow={winter} />
+          <CartDrawer />
+          <DevNoticePopup />
+          <GamePanel raised={preview} />
+          {preview && <PreviewBar name={holiday?.name ?? "Обычный вид"} />}
+        </GameProvider>
       </CartProvider>
     </>
   );

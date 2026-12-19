@@ -216,6 +216,7 @@ const MOVE_LABEL: Record<string, string> = {
   return: "возвращено при отмене",
   manual: "вручную",
   import: "начальный остаток",
+  gift: "подарок",
 };
 
 /** История бонусов и ручная правка. */

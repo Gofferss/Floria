@@ -1,5 +1,6 @@
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
+import { CONTACT_WAYS, type ContactWay } from "@/lib/checkout";
 import { formatRussianPhoneInput } from "@/lib/phone-mask";
 
 type ContactFieldsProps = {
@@ -9,6 +10,12 @@ type ContactFieldsProps = {
   onNameChange: (value: string) => void;
   onPhoneChange: (value: string) => void;
   onEmailChange: (value: string) => void;
+  contactVia: ContactWay;
+  onContactViaChange: (value: ContactWay) => void;
+  contactRequest: boolean;
+  onContactRequestChange: (value: boolean) => void;
+  /** Зачем студия свяжется: зависит от того, есть ли оплата на сайте. */
+  contactHint: string;
   errors: { name?: string; phone?: string; email?: string };
 };
 
@@ -19,6 +26,11 @@ export function ContactFields({
   onNameChange,
   onPhoneChange,
   onEmailChange,
+  contactVia,
+  onContactViaChange,
+  contactRequest,
+  onContactRequestChange,
+  contactHint,
   errors,
 }: ContactFieldsProps) {
   return (
@@ -76,6 +88,43 @@ export function ContactFields({
           Пришлём на неё кассовый чек после оплаты. Рекламой не беспокоим.
         </p>
       </div>
+
+      {/* Бот есть не у всех: человек сам говорит, куда ему звонить или писать. */}
+      <fieldset className="mt-6">
+        <legend className="font-display text-sm font-medium text-ink">Как с вами связаться</legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {CONTACT_WAYS.map((way) => (
+            <label
+              key={way.id}
+              className={`cursor-pointer rounded-full border px-5 py-2.5 font-body text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold-400 ${
+                contactVia === way.id
+                  ? "border-lavender-600 bg-lavender-600 text-white"
+                  : "border-lavender-200 bg-white text-ink/75 hover:border-gold-400"
+              }`}
+            >
+              <input
+                type="radio"
+                name="contactVia"
+                value={way.id}
+                checked={contactVia === way.id}
+                onChange={() => onContactViaChange(way.id)}
+                className="sr-only"
+              />
+              {way.label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 font-body text-xs leading-relaxed text-ink/50">{contactHint}</p>
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 font-body text-sm text-ink/75">
+          <input
+            type="checkbox"
+            checked={contactRequest}
+            onChange={(e) => onContactRequestChange(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-lavender-300 accent-gold-500"
+          />
+          Хочу уточнить букет с флористом: цвет, состав или размер
+        </label>
+      </fieldset>
     </section>
   );
 }

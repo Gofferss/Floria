@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import { sendMessage, TelegramApiError } from "@/lib/telegram/bot";
 import { findDueReminders, markNotified, markBotUserBlocked } from "@/lib/telegram/reminders";
 import { formatDayMonth } from "@/lib/telegram/date-parse";
+import { changedToday } from "@/lib/holiday-pages";
+import { pingSearch } from "@/lib/index-now";
 
 // Node-рантайм ради crypto.timingSafeEqual и service-role supabase-js.
 export const runtime = "nodejs";
@@ -85,6 +87,10 @@ export async function POST(request: Request) {
 
   const reviews = await sendReviewRequests();
 
+  // Сегодня сменился праздничный вид или заголовок — зовём робота Яндекса.
+  // Этот запуск и так суточный, отдельное расписание не нужно.
+  const searchPinged = changedToday() ? await pingSearch() : null;
+
   // Задача суточная, поэтому порог 1: ждать три дня, прежде чем сказать,
   // что напоминания не уходят, — значит потерять три дня поводов.
   await reportHealth({
@@ -95,5 +101,5 @@ export async function POST(request: Request) {
     failThreshold: 1,
   });
 
-  return NextResponse.json({ checked: due.length, sent, failed, reviewsAsked: reviews.asked });
+  return NextResponse.json({ checked: due.length, sent, failed, reviewsAsked: reviews.asked, searchPinged });
 }

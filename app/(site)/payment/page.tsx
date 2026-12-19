@@ -43,8 +43,7 @@ export default function PaymentPage() {
       <div className="mx-auto max-w-3xl px-4 pb-20 sm:px-6 lg:px-8">
         {!onlinePaymentEnabled() && (
           <p className="mb-10 rounded-2xl border border-gold-400/40 bg-gold-300/20 px-5 py-4 font-body text-sm leading-relaxed text-ink/80">
-            Онлайн-оплату на сайте сейчас подключаем. Пока оформите заказ как обычно — мы позвоним
-            или напишем в Telegram, подтвердим заказ и договоримся об оплате: переводом, по СБП или
+            Онлайн-оплату на сайте сейчас подключаем. Пока оформите заказ как обычно — мы позвоним или напишем, куда вам удобно, подтвердим заказ и договоримся об оплате: переводом, по СБП или
             наличными при получении.
           </p>
         )}

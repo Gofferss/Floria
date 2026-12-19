@@ -21,6 +21,43 @@ async function earnPercent(): Promise<number> {
 }
 
 /**
+ * Какую часть букетов можно оплатить бонусами, % — та же настройка Учёта,
+ * что и в кассе. Бонусы выключены — 0. Бросает при ошибке базы: угадывать
+ * тут нельзя.
+ */
+export async function bonusMaxPercent(): Promise<number> {
+  const { data, error } = await getSupabaseAdmin().from("pos_settings").select("bonuses_enabled, bonus_max_percent").eq("id", true).maybeSingle();
+  if (error) throw new Error(`Настройки бонусов: ${error.message}`);
+  if (data?.bonuses_enabled === false) return 0;
+  return Math.min(Math.max(Number(data?.bonus_max_percent ?? 100), 0), 100);
+}
+
+/** Сколько дней после доставки неоплаченный заказ ещё держит свои бонусы. */
+const HOLD_DAYS = 3;
+
+/**
+ * Сколько бонусов покупатель может потратить прямо сейчас.
+ *
+ * С баланса они списываются только при оплате. Пока заказ ждёт, его бонусы
+ * считаем занятыми — иначе одни и те же 200 бонусов дали бы скидку в каждом
+ * новом заказе. Отменили заказ или он так и не состоялся — снова свободны.
+ */
+export async function spendableBonuses(customerId: string, balance: number): Promise<number> {
+  const since = new Date(Date.now() - HOLD_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await getSupabaseAdmin()
+    .from("orders")
+    .select("bonus_used")
+    .eq("customer_id", customerId)
+    .neq("payment_status", "paid")
+    .neq("status", "cancelled")
+    .gt("bonus_used", 0)
+    .gte("delivery_date", since);
+  if (error) throw new Error(`Бонусы в заказах: ${error.message}`);
+  const held = (data ?? []).reduce((sum, o) => sum + (Number(o.bonus_used) || 0), 0);
+  return Math.max(Math.floor(balance - held), 0);
+}
+
+/**
  * Баланс по телефону — для бота.
  * null — карточки с таким номером нет. Бросает при ошибке базы: «нет
  * такого номера» и «база не ответила» — разные ответы человеку.

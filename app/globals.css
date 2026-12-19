@@ -249,3 +249,25 @@ textarea,
     animation: none;
   }
 }
+
+/* ================================================================
+   Спрятанный предмет игры (components/game/GameSpot.tsx): еле заметно
+   покачивается, чтобы взгляд за него зацепился, но не отвлекал от букетов.
+   ================================================================ */
+.game-find {
+  animation: game-find 3.6s ease-in-out infinite;
+}
+@keyframes game-find {
+  0%,
+  100% {
+    transform: rotate(-8deg) scale(1);
+  }
+  50% {
+    transform: rotate(10deg) scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-find {
+    animation: none;
+  }
+}

@@ -13,16 +13,14 @@ import { countdown, type Holiday } from "@/lib/holidays";
 // ================================================================
 // Главный блок.
 //
-// Слева одно обещание, справа три настоящие работы студии. До этого здесь
-// висел вырезанный по контуру букет на сиреневом градиенте, а текст трижды
-// подряд повторял одно и то же: «цветочная студия в Симферополе»,
-// «Floria — Студия цветов», «искусство в каждом букете». Весь первый экран
-// уходил на представление вместо дела.
+// За секунду должно быть понятно: здесь продают и привозят цветы. Поэтому
+// заголовок начинается со слов «Доставка цветов в Симферополе» в любом виде
+// сайта, а праздничная фраза идёт под ними. На телефоне сразу под
+// заголовком — фото букетов: раньше первый экран был из одного текста, и
+// цветов на нём не было вовсе.
 //
-// Фотографии берутся из каталога и намеренно разной высоты. Ровный ряд из
-// трёх одинаковых прямоугольников читается как таблица товаров, а не как
-// витрина; вразнобой видно почерк — что букеты собирают в одном стиле и
-// что их много. Для студии без громкого имени это убедительнее слогана.
+// Фотографии берутся из каталога: один крупный букет и два рядом. Ровный
+// ряд из трёх одинаковых прямоугольников читался бы как таблица товаров.
 //
 // Букеты в окнах меняются при каждом заходе: в каждом окне лежит запас из
 // своей части каталога, а показать один из них случайно выбирает браузер
@@ -37,18 +35,8 @@ const PROMISES = [
   "Собираем из свежей срезки",
 ];
 
-/**
- * Пропорции и сдвиг каждой карточки — чтобы ряд не выглядел таблицей.
- *
- * Разнобой включается только с широких экранов. На телефоне три карточки
- * и так по сто пикселей в ширину, и разная высота там читается не как
- * приём, а как съехавшая вёрстка — поэтому до lg все три одинаковые.
- */
-const FRAMES = [
-  "aspect-[3/4] lg:mt-10",
-  "aspect-[3/4] lg:aspect-[3/5]",
-  "aspect-[3/4] lg:mt-16",
-];
+/** Окна: крупный букет во всю высоту и два поменьше справа от него. */
+const FRAMES = ["row-span-2", "", ""];
 
 /** Сколько букетов в запасе у каждого окна: 6³ — больше двухсот разных троек. */
 const PER_SLOT = 6;
@@ -77,32 +65,38 @@ export async function Hero({ holiday = null }: { holiday?: Holiday | null }) {
         </>
       )}
       <div
-        className={`relative z-20 mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,44%)_1fr] lg:gap-12 lg:px-8 ${
-          winter ? "pt-24 sm:pt-28 lg:pt-36" : "pt-10 sm:pt-14 lg:pt-20"
+        className={`relative z-20 mx-auto grid max-w-7xl grid-cols-1 gap-x-12 gap-y-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,46%)_1fr] lg:px-8 ${
+          winter ? "pt-20 sm:pt-28 lg:pt-36" : "pt-6 sm:pt-12 lg:pt-16"
         }`}
       >
-        <div className="animate-fade-up">
+        {/* Сетка с lg: заголовок и текст в левой колонке, фото справа на обе строки. */}
+        <div className="animate-fade-up lg:self-end">
           <span
             className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 font-display text-[11px] font-semibold uppercase tracking-widest ring-1 sm:text-xs ${
               dark ? "bg-white/15 text-gold-300 ring-white/25" : "bg-white/70 text-gold-700 ring-gold-400/30"
             }`}
           >
-            {holiday ? countdown(holiday) : "Симферополь"}
+            {holiday ? countdown(holiday) : "Студия на Киевской, 5/2"}
           </span>
 
-          <h1 className={`mt-5 font-display text-4xl font-bold leading-[1.08] sm:text-5xl ${dark ? "text-white" : "text-ink"}`}>
-            {holiday ? holiday.title[0] : "Букет, который"}
+          <h1 className={`mt-4 font-display text-[2.125rem] font-bold leading-[1.08] sm:text-5xl xl:text-[3.5rem] ${dark ? "text-white" : "text-ink"}`}>
+            Доставка цветов
             <br />
-            <span className={dark ? "text-gold-300" : "text-gold-700"}>{holiday ? holiday.title[1] : "не стыдно вручить"}</span>
+            <span className={dark ? "text-gold-300" : "text-gold-700"}>в Симферополе</span>
           </h1>
+          <p className={`mt-3 font-display text-lg font-semibold leading-snug sm:text-2xl ${dark ? "text-white" : "text-ink/80"}`}>
+            {holiday ? holiday.title.join(" ") : "Букет, который не стыдно вручить"}
+          </p>
+        </div>
 
-          <p className={`mt-5 max-w-md font-body text-base leading-relaxed ${dark ? "text-white/85" : "text-ink/70"}`}>
+        <div className="flex flex-col lg:col-start-1 lg:row-start-2 lg:self-start">
+          <p className={`max-w-md font-body text-base leading-relaxed ${dark ? "text-white/85" : "text-ink/70"}`}>
             {holiday
               ? holiday.lead
               : "Авторская сборка из свежей срезки. Привезём сегодня — курьером по городу или заберёте сами из студии на Киевской."}
           </p>
 
-          <ul className="mt-6 space-y-2">
+          <ul className="mt-5 space-y-2">
             {PROMISES.map((text) => (
               <li key={text} className={`flex items-center gap-2.5 font-body text-sm ${dark ? "text-white/85" : "text-ink/75"}`}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gold-400" aria-hidden="true" />
@@ -111,7 +105,8 @@ export async function Hero({ holiday = null }: { holiday?: Holiday | null }) {
             ))}
           </ul>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          {/* На телефоне кнопка идёт сразу под фото, а подробности — ниже. */}
+          <div className="order-first mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 lg:order-none lg:mb-0 lg:mt-8">
             <TrackedLink
               href={enough && festive ? festive.href : "/catalog"}
               eventTarget="Выбрать букет (hero)"
@@ -135,11 +130,11 @@ export async function Hero({ holiday = null }: { holiday?: Holiday | null }) {
         </div>
 
         {pool.length > 0 && (
-          <div className="grid grid-cols-3 gap-3 sm:gap-4">
+          <div className="order-first row-start-2 grid h-[19.5rem] grid-cols-[1.45fr_1fr] grid-rows-2 gap-3 sm:h-[30rem] sm:gap-4 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-[36rem]">
             {pool.map((candidates, i) => (
               <div key={i} data-hero-slot="" className={`relative ${FRAMES[i] ?? FRAMES[0]}`}>
-                {winter && i === 1 && (
-                  <Bow className="pointer-events-none absolute -left-5 -top-6 z-10 w-16 -rotate-[24deg] drop-shadow-lg sm:-left-9 sm:-top-9 sm:w-28" />
+                {winter && i === 0 && (
+                  <Bow className="pointer-events-none absolute -left-3 -top-5 z-10 w-20 -rotate-[24deg] drop-shadow-lg sm:-left-9 sm:-top-9 sm:w-28" />
                 )}
                 {candidates.map((photo, j) => (
                   // Какой букет открыть, решает HeroShuffle ещё до отрисовки,
@@ -164,7 +159,7 @@ export async function Hero({ holiday = null }: { holiday?: Holiday | null }) {
                         src={photo.src}
                         alt={photo.name}
                         fill
-                        sizes="(min-width: 1024px) 300px, 31vw"
+                        sizes={i === 0 ? "(min-width: 1024px) 400px, 58vw" : "(min-width: 1024px) 280px, 40vw"}
                         className="object-cover transition duration-700 group-hover:scale-[1.04]"
                       />
                       {/* Цена видна всегда, а не по наведению: на телефоне наведения

@@ -13,12 +13,17 @@ import { rateLimit, clientIp, tooManyRequests } from "@/lib/rate-limit";
 import { CARD_TEXT_MAX } from "@/lib/card-message";
 import { isInSeason } from "@/lib/season";
 import { orderTitle } from "@/lib/product-title";
+import { bonusMaxPercent, spendableBonuses } from "@/lib/bonuses";
 import {
   TIME_SLOTS,
   calcDeliveryPrice,
+  contactHref,
+  contactWay,
   earliestDeliveryDate,
   isAsapAvailable,
+  isContactWay,
   isSlotOver,
+  maxBonusForOrder,
   MADE_TO_ORDER_LEAD_DAYS,
   SAME_DAY_CUTOFF_HOUR,
   type CheckoutPayload,
@@ -100,6 +105,9 @@ function validatePayload(body: unknown): ValidationResult {
   if (payload.cardText.length > CARD_TEXT_MAX) {
     return { valid: false, error: `Текст открытки длиннее ${CARD_TEXT_MAX} символов` };
   }
+  // Связь — не повод отказать в заказе: чужое значение просто не берём.
+  if (!isContactWay(payload.contactVia)) payload.contactVia = undefined;
+  payload.contactRequest = payload.contactRequest === true;
   payload.isPickup = payload.isPickup === true;
   // «Не знаю адрес» — только для подарка другому: спросить можно у получателя.
   payload.addressUnknown = payload.addressUnknown === true && !payload.isPickup && !payload.isRecipientSelf;
@@ -288,6 +296,7 @@ export async function POST(request: Request) {
   // остаётся 0, что дальше просто обнуляет bonusUsed через тот же Math.min,
   // что был и раньше.
   let currentBonusBalance = 0;
+  let bonusPercent = 0;
   try {
     const supabase = await createSupabaseServerClient();
     const {
@@ -310,21 +319,18 @@ export async function POST(request: Request) {
         // чужом личном кабинете. Номер из формы остаётся в заказе как
         // контакт — для связи и доставки.
         customerId = authCustomer.id;
-        currentBonusBalance =
-          typeof authCustomer.bonus_balance === "string"
-            ? Number.parseFloat(authCustomer.bonus_balance)
-            : (authCustomer.bonus_balance as number) ?? 0;
+        bonusPercent = await bonusMaxPercent();
+        currentBonusBalance = await spendableBonuses(authCustomer.id, Number(authCustomer.bonus_balance) || 0);
       }
     }
   } catch (error) {
     console.error("Не удалось определить баланс бонусов вошедшего клиента:", error);
   }
 
-  // Бонусы ограничены суммой, которая осталась ПОСЛЕ скидки по промокоду —
-  // иначе промокод и бонусы вместе могли бы увести итог в ноль сверх
-  // того, что реально должно быть списано.
+  // Бонусами — не больше доли букетов из настроек Учёта, и доля считается
+  // ПОСЛЕ скидки по промокоду: вместе они не должны увести итог в ноль.
   const amountAfterDiscount = Math.max(itemsTotal + deliveryPrice - discountAmount, 0);
-  const maxBonus = Math.min(currentBonusBalance, amountAfterDiscount);
+  const maxBonus = Math.min(currentBonusBalance, maxBonusForOrder({ itemsTotal, discount: discountAmount, percent: bonusPercent }));
   const bonusUsed = Math.min(Math.max(Math.round(payload.bonusUsed ?? 0), 0), maxBonus);
   const totalAmount = Math.max(amountAfterDiscount - bonusUsed, 0);
 
@@ -357,6 +363,8 @@ export async function POST(request: Request) {
       customer_name: payload.customerName,
       customer_phone: payload.customerPhone,
       customer_email: payload.customerEmail,
+      contact_via: payload.contactVia ?? null,
+      contact_request: payload.contactRequest,
 
       recipient_name: payload.isRecipientSelf ? payload.customerName : payload.recipientName,
       recipient_phone: payload.isRecipientSelf ? payload.customerPhone : payload.recipientPhone,
@@ -496,7 +504,11 @@ export async function POST(request: Request) {
   // Состав, адрес и открытка для сообщения студии. Сохраняем в заказ: если
   // сейчас сообщение не дойдёт, досылка и подтверждение оплаты возьмут их
   // отсюда, а не соберут заново.
+  const way = contactWay(payload.contactVia);
+  const wayHref = way.id === "call" ? null : contactHref(way.id, payload.customerPhone);
   const detailsForStaff =
+    `Связаться: <b>${way.label}</b>${wayHref ? ` — <a href="${wayHref}">открыть чат</a>` : ""}\n` +
+    (payload.contactRequest ? `💬 <b>Просит уточнить букет</b> — свяжитесь до сборки\n` : "") +
     `Получатель: ${escapeTelegramHtml(recipientName)}, ${escapeTelegramHtml(recipientPhone)}\n` +
     `${payload.isPickup ? "🏪 <b>САМОВЫВОЗ</b>" : "🚚 Доставка"}: ${escapeTelegramHtml(payload.deliveryDate)}, ${escapeTelegramHtml(deliveryTimeLabel)}\n` +
     `${payload.isPickup ? "Заберут из студии" : payload.addressUnknown ? `❗️ <b>Адрес неизвестен</b> — позвоните получателю${order.is_anonymous ? ", отправителя не называйте" : ""}` : `Адрес: ${escapeTelegramHtml(address)}`}\n\n` +
@@ -532,7 +544,7 @@ export async function POST(request: Request) {
         ? totalAmount > 0
           ? "Об оплате придёт отдельное сообщение. Если его нет через час — позвоните клиенту."
           : "Доплаты нет: заказ закрыт бонусами или промокодом."
-        : "💳 Онлайн-оплаты на сайте пока нет: позвоните клиенту или напишите в Telegram, подтвердите заказ и договоритесь об оплате.")
+        : `💳 Онлайн-оплаты на сайте пока нет: ${way.todo}, подтвердите заказ и договоритесь об оплате.`)
   );
   if (staffNotified) {
     await supabaseAdmin.from("orders").update({ staff_notified_at: new Date().toISOString() }).eq("id", order.id);

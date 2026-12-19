@@ -124,7 +124,7 @@ export function OrderHistoryList({ orders, onlinePayment }: { orders: AccountOrd
               onlinePayment ? (
                 <PayOrderButton orderId={order.id} />
               ) : (
-                <p className="font-body text-xs text-ink/50">Оплату согласуем при подтверждении — позвоним или напишем в Telegram</p>
+                <p className="font-body text-xs text-ink/50">Оплату согласуем при подтверждении — позвоним или напишем, куда вам удобно</p>
               )
             ) : (
               /* Самая дешёвая продажа — повторная: тот же получатель, тот же

@@ -2,6 +2,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { isVtbSandbox } from "@/lib/payments/vtb";
 import { onlinePaymentEnabled } from "@/lib/payments/online";
 import { telegramLinkedPhones } from "@/lib/telegram/bot-link";
+import { isContactWay, type ContactWay } from "@/lib/checkout";
 
 // ================================================================
 // Заказы для учёта: что собрать и отвезти — по дням.
@@ -65,6 +66,10 @@ export type WorkOrder = {
    * null — не удалось узнать.
    */
   telegram: boolean | null;
+  /** Куда клиенту удобнее звонить или писать; null — не выбирал (старый заказ, заказ магазина). */
+  contactVia: ContactWay | null;
+  /** Просит связаться, чтобы уточнить букет. */
+  contactRequest: boolean;
 };
 
 const ACTIVE: WorkOrderStatus[] = ["new", "confirmed", "assembling", "ready", "delivering"];
@@ -92,6 +97,8 @@ type Row = {
   payment_status: string;
   /** Пишет только платёжный шлюз: пусто — оплату отметили вручную или её нет. */
   payment_provider_id: string | null;
+  contact_via: string | null;
+  contact_request: boolean;
   is_pickup: boolean;
   delivery_date: string;
   delivery_time_from: string | null;
@@ -122,7 +129,7 @@ const SELECT =
   "id, order_number, status, payment_status, is_pickup, delivery_date, delivery_time_from, delivery_time_to, delivery_address, " +
   "delivery_apartment, delivery_entrance, delivery_floor, delivery_intercom_code, recipient_name, recipient_phone, customer_name, " +
   "customer_phone, is_recipient_self, card_text, is_anonymous, courier_comment, admin_comment, total_amount, florist_accepted_at, assembled_photos, " +
-  "assembled_photo_sent_at, updated_at, payment_provider_id, order_items(product_name, quantity)";
+  "assembled_photo_sent_at, updated_at, payment_provider_id, contact_via, contact_request, order_items(product_name, quantity)";
 
 function toWorkOrder(r: Row): WorkOrder {
   const extra = [
@@ -171,6 +178,8 @@ function toWorkOrder(r: Row): WorkOrder {
     closedAt: r.status === "completed" || r.status === "cancelled" ? r.updated_at : null,
     cancelReason: null,
     telegram: null,
+    contactVia: isContactWay(r.contact_via) ? r.contact_via : null,
+    contactRequest: r.contact_request === true,
   };
 }
 
@@ -253,6 +262,8 @@ function toShopOrder(r: ShopRow): WorkOrder {
     closedAt: r.closed_at,
     cancelReason: r.cancel_reason,
     telegram: null,
+    contactVia: null,
+    contactRequest: false,
   };
 }
 

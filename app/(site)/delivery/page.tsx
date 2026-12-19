@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/info/PageHeader";
+import { GameSpot } from "@/components/game/GameSpot";
 import {
   ArrowRightIcon,
   BanknoteIcon,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/checkout";
 import { CONTACTS } from "@/lib/contacts";
 import { onlinePaymentEnabled } from "@/lib/payments/online";
+import { bonusMaxPercent } from "@/lib/bonuses";
 
 const currency = new Intl.NumberFormat("ru-RU", {
   style: "currency",
@@ -39,8 +41,10 @@ const namedSlots = TIME_SLOTS.filter((slot) => slot.from && slot.to);
 // Раздел об оплате зависит от ключей банка на сервере — считаем на каждый заход.
 export const dynamic = "force-dynamic";
 
-export default function DeliveryPage() {
+export default async function DeliveryPage() {
   const online = onlinePaymentEnabled();
+  // Доля — из «Настроек» Учёта. Не прочиталась — страница просто промолчит о ней.
+  const bonusPercent = await bonusMaxPercent().catch(() => 0);
   return (
     <>
       <PageHeader
@@ -171,7 +175,7 @@ export default function DeliveryPage() {
           <p className="mt-3 max-w-2xl font-body text-base leading-relaxed text-ink/60">
             {online
               ? "Заказ на сайте оплачивается сразу: картой или через СБП на странице банка ВТБ. Чек придёт на почту. Удобнее перевод или наличные — позвоните, оформим заказ по телефону."
-              : "Оформите заказ на сайте — мы позвоним или напишем в Telegram и договоримся, как удобнее заплатить. Чек пришлём на почту."}
+              : "Оформите заказ на сайте — мы позвоним или напишем, куда вам удобно, и договоримся, как заплатить. Чек пришлём на почту."}
           </p>
 
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
@@ -208,14 +212,16 @@ export default function DeliveryPage() {
             <h3 className="font-display text-base font-semibold text-ink">Про бонусы</h3>
             <p className="mt-2 font-body text-sm leading-relaxed text-ink/70">
               За каждый заказ начисляем бонусы на счёт в личном кабинете — 1 бонус равен 1 ₽.
-              Списать их можно при оформлении следующего заказа, частично или полностью. Для этого
-              войдите в личный кабинет.
+              Списать их можно при оформлении следующего заказа
+              {bonusPercent > 0 && bonusPercent < 100 && `: до ${bonusPercent}% стоимости букетов`}. Для этого войдите в личный
+              кабинет.
             </p>
           </div>
         </section>
 
         {/* Телеграм-бот */}
-        <section className="mt-14 lg:mt-20">
+        <section className="relative mt-14 lg:mt-20">
+          <GameSpot spot="delivery" className="absolute -top-8 right-6 z-10 sm:right-16" />
           <div className="rounded-3xl border border-lavender-200 bg-lavender-50/60 p-6 sm:p-8">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="max-w-2xl">

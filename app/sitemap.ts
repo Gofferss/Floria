@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { getProductSlugs } from "@/lib/products";
 import { getPublishedSlugs } from "@/lib/blog";
 import { CONTACTS } from "@/lib/contacts";
+import { holidayPath, lastChange, searchHoliday } from "@/lib/holiday-pages";
+import { HOLIDAYS } from "@/lib/holidays";
 
 // 5 минут, а не час. Причина не в частоте изменений, а в том, что карта
 // генерируется на этапе сборки, а сборка при неизменном коммите
@@ -32,9 +34,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const [productSlugs, blogSlugs] = await Promise.all([getProductSlugs(), getPublishedSlugs()]);
 
+  // Главная меняется вместе с праздником. Честная дата важна: если она всегда
+  // «сейчас», поисковики перестают ей верить и смотрят на неё реже.
+  const changed = lastChange(now);
+  const soon = searchHoliday(now);
+
   const staticEntries: MetadataRoute.Sitemap = STATIC_PAGES.map((page) => ({
     url: `${base}${page.path}`,
-    lastModified: now,
+    lastModified: page.path === "" ? changed : now,
     changeFrequency: page.changeFrequency,
     priority: page.priority,
   }));
@@ -53,5 +60,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticEntries, ...productEntries, ...blogEntries];
+  // Ближайший праздник — важнее остальных: его робот должен обойти первым.
+  const holidayEntries: MetadataRoute.Sitemap = [
+    { url: `${base}/prazdniki`, lastModified: changed, changeFrequency: "weekly", priority: 0.7 },
+    ...HOLIDAYS.map((h) => ({
+      url: `${base}${holidayPath(h)}`,
+      lastModified: changed,
+      changeFrequency: "weekly" as const,
+      priority: h.key === soon?.key ? 0.95 : 0.7,
+    })),
+  ];
+
+  return [...staticEntries, ...holidayEntries, ...productEntries, ...blogEntries];
 }

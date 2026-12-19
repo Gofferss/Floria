@@ -6,6 +6,7 @@ import { FooterSnow } from "@/components/holiday/Ornaments";
 const NAV_LINKS = [
   { href: "/catalog", label: "Букеты" },
   { href: "/catalog?category=svadebnaya-floristika", label: "Свадьба" },
+  { href: "/prazdniki", label: "Букеты к праздникам" },
   { href: "/about", label: "О нас" },
   { href: "/delivery", label: "Доставка и оплата" },
   { href: "/blog", label: "Блог" },
