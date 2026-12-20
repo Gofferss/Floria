@@ -8,6 +8,7 @@ import { ArrowRightIcon, CheckIcon } from "@/components/ui/Icons";
 import { formatRussianPhoneInput } from "@/lib/phone-mask";
 import { isValidPhone } from "@/lib/checkout";
 import { trackEvent } from "@/lib/analytics/track";
+import { callbackRequested } from "@/lib/metrika";
 
 type Errors = Partial<Record<"name" | "phone", string>>;
 
@@ -48,6 +49,7 @@ export function ContactForm() {
       }
 
       trackEvent("button_click", "Отправить заявку (обратный звонок)");
+      callbackRequested();
       setStatus("sent");
     } catch (error) {
       console.error("Ошибка отправки заявки на обратный звонок:", error);
@@ -67,7 +69,7 @@ export function ContactForm() {
         <h3 className="mt-5 font-display text-lg font-semibold text-ink">
           Заявка отправлена
         </h3>
-        <p className="mt-2 font-body text-sm leading-relaxed text-ink/60">
+        <p className="ym-hide-content mt-2 font-body text-sm leading-relaxed text-ink/60">
           Мы перезвоним на номер {phone} в рабочее время — обычно в течение
           15–20 минут.
         </p>

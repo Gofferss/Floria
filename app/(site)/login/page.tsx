@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <div className="relative overflow-hidden bg-gradient-to-b from-lavender-100 via-lavender-50 to-white">
+    <div className="ym-hide-content relative overflow-hidden bg-gradient-to-b from-lavender-100 via-lavender-50 to-white">
       <AmbientGlow />
 
       <div className="relative mx-auto flex min-h-[75vh] max-w-md flex-col justify-center px-4 py-20 sm:px-6 sm:py-24">

@@ -66,7 +66,7 @@ export default async function PaymentReturnPage({ params }: { params: Promise<{ 
   }
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:px-6">
+    <div className="ym-hide-content mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:px-6">
       <span
         className={`flex h-16 w-16 items-center justify-center rounded-full text-white ${
           paid ? "bg-gold-500" : "bg-lavender-300"

@@ -63,7 +63,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         availabilityMode={product.availabilityMode}
         outOfSeason={!inSeason}
       />
-      <ProductViewTracker productName={product.name} />
+      <ProductViewTracker slug={product.slug} productName={product.name} price={product.basePrice} />
 
       {/* Хлебные крошки */}
       <nav className="mb-6 flex flex-wrap items-center gap-2 font-body text-sm text-ink/50">

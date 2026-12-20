@@ -186,7 +186,7 @@ export function CardMessageField({
         onClick={(e) => {
           if (e.target !== area.current) area.current?.focus();
         }}
-        className={`mx-auto mt-4 flex min-h-[25rem] w-full max-w-[400px] flex-col rounded-md bg-white px-6 pb-4 pt-5 shadow-[0_14px_34px_-18px_rgba(94,74,150,0.5)] ring-1 transition focus-within:ring-2 ${
+        className={`ym-hide-content mx-auto mt-4 flex min-h-[25rem] w-full max-w-[400px] flex-col rounded-md bg-white px-6 pb-4 pt-5 shadow-[0_14px_34px_-18px_rgba(94,74,150,0.5)] ring-1 transition focus-within:ring-2 ${
           over || errors.text ? "ring-red-300" : "ring-black/5 focus-within:ring-gold-400"
         }`}
       >
@@ -210,7 +210,7 @@ export function CardMessageField({
           }}
           rows={2}
           placeholder="Напишите пару тёплых слов или выберите повод выше"
-          className={`${hand.className} ${INK} mt-3 w-full resize-none overflow-hidden bg-transparent text-[23px] leading-[1.3] outline-none placeholder:text-ink/30`}
+          className={`ym-disable-keys ${hand.className} ${INK} mt-3 w-full resize-none overflow-hidden bg-transparent text-[23px] leading-[1.3] outline-none placeholder:text-ink/30`}
         />
         {line && <p className={`${hand.className} ${INK} break-words text-[23px] leading-[1.3]`}>{line}</p>}
         {showAnonymous && anonymous && (

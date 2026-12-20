@@ -80,7 +80,7 @@ export default async function AccountPage() {
     : null;
 
   return (
-    <>
+    <div className="ym-hide-content">
       {/* Тёплая шапка кабинета — та же тональность, что на /login, чтобы
           вход и кабинет читались как одно путешествие, а не два разных сайта */}
       <header className="relative overflow-hidden bg-gradient-to-b from-lavender-100 to-lavender-50">
@@ -174,6 +174,6 @@ export default async function AccountPage() {
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

@@ -61,7 +61,7 @@ export function HeaderView({ isLoggedIn, bonusBalance, hat = false }: HeaderView
     <header className={`${inAdmin ? "relative" : "sticky top-0"} z-50 border-b border-lavender-100 bg-white/90 backdrop-blur`}>
       {/* grid вместо flex+justify-between: три чёткие колонки —
           логотип (auto) / навигация (1fr, центрируется) / поиск+иконки (auto) */}
-      <div className="mx-auto grid h-20 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-6 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto grid h-20 max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-2 px-4 sm:gap-6 sm:px-6 lg:px-8">
         {/* Логотип — горизонтальная версия. max-w-none обязателен: иначе на
             экранах 1024–1280 колонка сетки сжимала картинку по ширине, и
             логотип выходил сплющенным. Место под него там освобождает поиск,
@@ -74,7 +74,7 @@ export function HeaderView({ isLoggedIn, bonusBalance, hat = false }: HeaderView
             width={260}
             height={70}
             priority
-            className="h-9 w-auto max-w-none sm:h-11 lg:h-9 xl:h-12"
+            className="h-8 w-auto max-w-none min-[360px]:h-9 sm:h-11 lg:h-9 xl:h-12"
           />
         </Link>
 
@@ -93,8 +93,9 @@ export function HeaderView({ isLoggedIn, bonusBalance, hat = false }: HeaderView
           ))}
         </nav>
 
-        {/* Поиск + иконки — справа */}
-        <div className="flex items-center justify-end gap-2 sm:gap-3">
+        {/* Поиск + иконки — справа. На узких телефонах (360 и меньше) значки
+            стоят теснее: иначе кнопка меню выходила за край экрана. */}
+        <div className="-mr-2 flex items-center justify-end gap-0.5 min-[390px]:gap-2 sm:mr-0 sm:gap-3">
           {/* Поиск — строкой на планшете и широком экране. Между ними
               (1024–1280) в шапке уже меню, и строка сжимала логотип, —
               там поиск открывается значком, как на телефоне. */}

@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { goodsAdded } from "@/lib/metrika";
 
 export type CartItem = {
   id: string; // `${productSlug}__${sizeId}`
@@ -83,6 +84,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { ...item, quantity }];
     });
+    // Здесь, а не у кнопок: сюда сходятся карточка, страница букета и дополнения.
+    goodsAdded({ id: item.productSlug, name: item.name, price: item.price, quantity, variant: item.size || undefined });
     if (options?.openDrawer !== false) setDrawerOpen(true);
   }, []);
 

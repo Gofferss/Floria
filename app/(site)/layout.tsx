@@ -8,6 +8,7 @@ import { PreviewBar } from "@/components/holiday/PreviewBar";
 import { activeHoliday } from "@/lib/holiday-now";
 import { GameProvider } from "@/components/game/GameProvider";
 import { GamePanel } from "@/components/game/GamePanel";
+import { Metrika } from "@/components/analytics/Metrika";
 import { currentGame } from "@/lib/game-server";
 
 /**
@@ -33,6 +34,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           <CartDrawer />
           <DevNoticePopup />
           <GamePanel raised={preview} />
+          <Metrika />
           {preview && <PreviewBar name={holiday?.name ?? "Обычный вид"} />}
         </GameProvider>
       </CartProvider>

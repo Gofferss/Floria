@@ -48,31 +48,35 @@ try {
 // и утечки referrer. В dev дополнительно нужен 'unsafe-eval' — на нём
 // работает горячая перезагрузка.
 // ================================================================
-const csp = [
+// Яндекс Метрике (lib/metrika.ts) нужен доступ к своему адресу, а её карте
+// кликов — показать страницу сайта внутри отчёта. Админке и Учёту — ни то, ни
+// другое: там чужих скриптов нет, поэтому и правила прежние, строгие.
+const buildCsp = (metrika) => [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${metrika ? " https://mc.yandex.ru" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   // Картинки товаров лежат в хранилище Supabase; data:/blob: нужны
   // next/image и предпросмотру загружаемых файлов в админке.
-  `img-src 'self' data: blob:${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
+  `img-src 'self' data: blob:${supabaseOrigin ? ` ${supabaseOrigin}` : ""}${metrika ? " https://mc.yandex.ru" : ""}`,
   "font-src 'self' data:",
   // Видео в сторис лежат там же, в хранилище. Без этой строки браузер
   // берёт правило default-src 'self' и молча не грузит ролик.
   `media-src 'self'${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
   // Supabase Auth/PostgREST дергается прямо из браузера анонимным ключом.
-  `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`,
+  // По wss идёт Вебвизор: без этого адреса записи посещений молча пустые.
+  `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin}` : ""}${metrika ? " https://mc.yandex.ru wss://mc.yandex.ru" : ""}`,
   // Виджет Яндекс.Карт на /contacts.
   "frame-src https://yandex.ru https://*.yandex.ru",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  `frame-ancestors ${metrika ? "https://metrika.yandex.ru" : "'none'"}`,
 ].join("; ");
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
+  { key: "Content-Security-Policy", value: buildCsp(true) },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  // Дублирует frame-ancestors выше — для браузеров, не понимающих CSP.
+  // Запасное правило для браузеров, не понимающих frame-ancestors.
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
@@ -132,6 +136,11 @@ const nextConfig = {
             : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
         ],
       },
+      // Ниже общего правила: при совпадении побеждает последнее.
+      ...["/admin/:path*", "/uchet/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Content-Security-Policy", value: buildCsp(false) }],
+      })),
     ];
   },
 };

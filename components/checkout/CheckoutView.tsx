@@ -16,6 +16,7 @@ import { OrderSummaryPanel } from "@/components/checkout/OrderSummaryPanel";
 import { BloomMark } from "@/components/ui/BloomMark";
 import { ArrowRightIcon, CheckIcon } from "@/components/ui/Icons";
 import { trackEvent } from "@/lib/analytics/track";
+import { orderPlaced } from "@/lib/metrika";
 import { CARD_TEXT_MAX, NO_FILM, composeCardText, isValidFilmTime, type CardFilm } from "@/lib/card-message";
 import {
   calcDeliveryPrice,
@@ -414,6 +415,11 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
 
       setOrderNumber(result?.orderNumber ?? "");
       setOrderId(result?.orderId ?? null);
+      orderPlaced(
+        result?.orderNumber ?? "",
+        serverTotal ?? total,
+        items.map((i) => ({ id: i.productSlug, name: i.name, price: i.price, quantity: i.quantity, variant: i.size || undefined }))
+      );
 
       // ================================================================
       // Заказ создан — уводим на оплату.
@@ -469,7 +475,7 @@ export function CheckoutView({ onlinePayment }: { onlinePayment: boolean }) {
   // ---------- Экран успеха ----------
   if (status === "success") {
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:px-6">
+      <div className="ym-hide-content mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center sm:px-6">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gold-500 text-white">
           <CheckIcon className="h-7 w-7" />
         </span>
