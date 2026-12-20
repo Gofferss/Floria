@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { Caveat } from "next/font/google";
+import { handFont } from "@/app/fonts/hand";
 import { FormField } from "@/components/ui/FormField";
 import { inputClass } from "@/components/ui/input-styles";
 import { PhoneIcon, PinIcon } from "@/components/ui/Icons";
@@ -29,8 +29,6 @@ import {
 // печатные буквы на экране пообещали бы то, чего в букете не будет.
 // Подключён здесь, а не в общем макете, — нужен только на оформлении.
 // ================================================================
-
-const hand = Caveat({ subsets: ["latin", "cyrillic"], weight: ["400", "500"], display: "swap" });
 
 /** Чернила шариковой ручки флориста — сине-фиолетовые, как на фото открыток. */
 const INK = "text-[#2f3590]";
@@ -210,11 +208,11 @@ export function CardMessageField({
           }}
           rows={2}
           placeholder="Напишите пару тёплых слов или выберите повод выше"
-          className={`ym-disable-keys ${hand.className} ${INK} mt-3 w-full resize-none overflow-hidden bg-transparent text-[23px] leading-[1.3] outline-none placeholder:text-ink/30`}
+          className={`ym-disable-keys ${handFont} ${INK} mt-3 w-full resize-none overflow-hidden bg-transparent text-[23px] leading-[1.3] outline-none placeholder:text-ink/30`}
         />
-        {line && <p className={`${hand.className} ${INK} break-words text-[23px] leading-[1.3]`}>{line}</p>}
+        {line && <p className={`${handFont} ${INK} break-words text-[23px] leading-[1.3]`}>{line}</p>}
         {showAnonymous && anonymous && (
-          <p className={`${hand.className} mt-1 text-right text-lg text-ink/40`}>без подписи</p>
+          <p className={`${handFont} mt-1 text-right text-lg text-ink/40`}>без подписи</p>
         )}
 
         <div className="mt-auto flex items-end justify-between gap-3 pt-5 font-serif text-[11px] leading-snug text-ink/70">

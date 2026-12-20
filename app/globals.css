@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Каждый шрифт собран из трёх файлов, см. app/fonts/index.ts. Латиница — последней. */
+html {
+  --font-montserrat: var(--font-montserrat-cyrillic), var(--font-montserrat-latin-ext), var(--font-montserrat-latin);
+  --font-ibm-plex-sans: var(--font-ibm-plex-sans-cyrillic), var(--font-ibm-plex-sans-latin-ext), var(--font-ibm-plex-sans-latin);
+}
+
 html {
   scroll-behavior: smooth;
 }

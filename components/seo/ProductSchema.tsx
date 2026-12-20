@@ -29,6 +29,8 @@ export function ProductSchema({
     "@type": "Product",
     name,
     description,
+    // Яндекс требует бренд у каждого товара: без него разметка не в счёт.
+    brand: { "@type": "Brand", name: "Floria" },
     // Пустой массив — не то же самое, что "поля нет": у товаров без фото
     // (пока не дошли руки загрузить) не шлём image вовсе, а не [] — так
     // спокойнее для валидаторов вроде Google Rich Results Test.

@@ -1,21 +1,7 @@
 import type { Metadata } from "next";
-import { Montserrat, IBM_Plex_Sans } from "next/font/google";
+import { siteFonts } from "@/app/fonts";
 import { CONTACTS } from "@/lib/contacts";
 import "./globals.css";
-
-const montserrat = Montserrat({
-  subsets: ["latin", "cyrillic"],
-  weight: ["500", "600", "700"],
-  variable: "--font-montserrat",
-  display: "swap",
-});
-
-const ibmPlexSans = IBM_Plex_Sans({
-  subsets: ["latin", "cyrillic"],
-  weight: ["400", "500", "600"],
-  variable: "--font-ibm-plex-sans",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(CONTACTS.siteUrl),
@@ -54,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ru" className={`${montserrat.variable} ${ibmPlexSans.variable}`}>
+    <html lang="ru" className={siteFonts}>
       {/* Только шрифты и фон. Шапка, подвал и корзина магазина — в
           app/(site)/layout.tsx, каркас учёта — в app/(uchet)/uchet/layout.tsx. */}
       <body className="bg-lavender-50 font-body text-ink antialiased">{children}</body>

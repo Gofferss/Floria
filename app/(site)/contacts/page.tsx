@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "@/components/info/PageHeader";
 import { YandexMapEmbed } from "@/components/info/YandexMapEmbed";
 import { ContactForm } from "@/components/info/ContactForm";
@@ -10,7 +11,7 @@ import {
   StarIcon,
   TelegramIcon,
 } from "@/components/ui/Icons";
-import { CONTACTS } from "@/lib/contacts";
+import { CONTACTS, LEGAL } from "@/lib/contacts";
 
 export const metadata: Metadata = {
   title: "Контакты — студия цветов Floria в Симферополе",
@@ -107,6 +108,23 @@ export default function ContactsPage() {
               </div>
               <p className="mt-3 font-body text-sm text-ink/50">
                 Вход со стороны Киевской улицы. Рядом есть парковка на несколько мест.
+              </p>
+            </div>
+
+            {/* Здесь реквизиты ищет проверка Яндекса, когда решает, магазин ли это. */}
+            <div className="mt-8">
+              <h2 className="font-display text-lg font-semibold text-ink">Реквизиты</h2>
+              <p className="mt-2 font-body text-sm leading-relaxed text-ink/70">
+                {LEGAL.entityFull}
+                <br />
+                ОГРНИП {LEGAL.ogrnip} · ИНН {LEGAL.inn}
+              </p>
+              <p className="mt-2 font-body text-sm text-ink/70">
+                Условия продажи и возврата — в{" "}
+                <Link href="/offer" className="text-gold-700 underline underline-offset-2 transition hover:text-gold-600">
+                  публичной оферте
+                </Link>
+                .
               </p>
             </div>
           </div>

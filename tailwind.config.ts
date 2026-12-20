@@ -59,6 +59,8 @@ const config: Config = {
       fontFamily: {
         display: ["var(--font-montserrat)", "sans-serif"],
         body: ["var(--font-ibm-plex-sans)", "sans-serif"],
+        // Открытка: переменные объявляет app/fonts/hand.ts.
+        hand: ["var(--font-caveat-cyrillic)", "var(--font-caveat-latin-ext)", "var(--font-caveat-latin)", "cursive"],
       },
       borderRadius: {
         "4xl": "2rem",
