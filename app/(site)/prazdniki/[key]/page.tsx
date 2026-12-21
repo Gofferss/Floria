@@ -18,8 +18,11 @@ import { safeJsonLd } from "@/lib/json-ld";
 
 type Props = { params: Promise<{ key: string }> };
 
-/** Сколько букетов показать: подборка, а не второй каталог. */
-const ON_PAGE = 12;
+/**
+ * Предел для подбора по названию: туда попадает полкаталога. Своя категория
+ * праздника видна целиком, иначе новые букеты молча не попадают на страницу.
+ */
+const MAX_PICKED = 12;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const holiday = holidayByKey((await params).key);
@@ -39,7 +42,8 @@ export default async function HolidayPage({ params }: Props) {
   if (!holiday) notFound();
 
   const { heading, about, faq } = holidayPage(holiday);
-  const { products, href } = await holidayProducts(holiday);
+  const { products: all, own } = await holidayProducts(holiday);
+  const products = own ? all : all.slice(0, MAX_PICKED);
 
   const breadcrumbs = {
     "@context": "https://schema.org",
@@ -60,12 +64,12 @@ export default async function HolidayPage({ params }: Props) {
         {products.length > 0 ? (
           <>
             <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
-              {products.slice(0, ON_PAGE).map((p) => (
+              {products.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
             </div>
             <Link
-              href={products.length > ON_PAGE ? href : "/catalog"}
+              href="/catalog"
               className="mt-8 inline-flex items-center gap-2 rounded-full bg-lavender-600 px-8 py-4 font-display text-sm font-semibold text-white transition hover:bg-lavender-700"
             >
               Все букеты
