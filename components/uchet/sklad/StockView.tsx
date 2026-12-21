@@ -149,6 +149,8 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
   }, [rows, group, chip, query, sort]);
 
   const totalValue = withCosts ? visible.reduce((s, r) => s + Math.max(r.qty, 0) * costOf(r), 0) : null;
+  // Позиции без закупочной цены в сумму не попадают — говорим об этом, а не занижаем молча.
+  const noCost = withCosts ? visible.filter((r) => r.qty > 0 && costOf(r) === 0).length : 0;
   const openRow = openId ? rows.find((r) => r.id === openId) ?? null : null;
 
   function toggleSort(key: SortKey) {
@@ -393,6 +395,7 @@ export function StockView({ rows, groups, reasons, withCosts, isTraining }: Prop
               <>
                 {" "}
                 · на сумму <span className="font-semibold tabular-nums text-zinc-700">{formatMoney(Math.round(totalValue))}</span> по себестоимости
+                {noCost > 0 && `, без ${noCost} поз., у которых нет закупочной цены`}
               </>
             )}
           </p>

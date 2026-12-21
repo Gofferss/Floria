@@ -233,6 +233,8 @@ function RecipeEditor({
 
   const price = recipePrice({ priceMode: mode, fixedPrice: mode === "fixed" ? Number(fixed) || null : null, items: lines }, (id) => index.get(id)?.price);
   const cost = isOwner ? lines.reduce((s, l) => s + (costs[l.itemId] ?? 0) * l.qty, 0) : 0;
+  // Без закупочной цены цветок посчитался бы бесплатным, а наценка — завышенной.
+  const noCost = lines.filter((l) => index.get(l.itemId)?.isTracked !== false && !(costs[l.itemId] > 0)).length;
   const suggestion = cleanBouquetTitle(title);
   const q = search.trim().toLowerCase();
   const found = q ? items.filter((i) => i.title.toLowerCase().includes(q) && !lines.some((l) => l.itemId === i.id)).slice(0, 12) : [];
@@ -422,7 +424,9 @@ function RecipeEditor({
           {price.unpriced.length > 0 && <p className="mt-1 text-xs font-semibold text-amber-800">У {price.unpriced.length} позиций нет цены — по составу посчитано без них.</p>}
           {isOwner && cost > 0 && price.price > 0 && (
             <p className="mt-1 text-xs text-zinc-500">
-              Себестоимость {formatMoney(cost)} · наценка ×{(price.price / cost).toFixed(1).replace(".", ",")}
+              {noCost > 0
+                ? `Себестоимость от ${formatMoney(cost)}: нет закупочной цены у ${noCost} из ${lines.length} позиций, наценку не посчитать`
+                : `Себестоимость ${formatMoney(cost)} · наценка ×${(price.price / cost).toFixed(1).replace(".", ",")}`}
             </p>
           )}
         </section>
