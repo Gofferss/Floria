@@ -78,12 +78,13 @@ function storable(res) {
   return res && res.ok && res.type === "basic" && !res.redirected && isPage(new URL(res.url));
 }
 
-async function findPage(cache, href) {
+/** orKassa: раздела нет в копиях — отдать кассу. */
+async function findPage(cache, href, orKassa = true) {
   return (
     (await cache.match(pageKey(href))) ||
     (await cache.match(samePath(href))) ||
-    // Раздела нет в копиях — лучше касса, чем белый экран.
-    (await cache.match(new URL("kassa", self.registration.scope.replace(/\/?$/, "/")).href)) ||
+    // Лучше касса, чем белый экран.
+    (orKassa && (await cache.match(new URL("kassa", self.registration.scope.replace(/\/?$/, "/")).href))) ||
     null
   );
 }
@@ -122,9 +123,11 @@ async function handleNavigation(event) {
   try {
     const res = await Promise.race([network, timeout]);
     clearTimeout(timer);
-    // Сервер упал (502/503 от прокси) — копия полезнее страницы ошибки.
+    // Сервер упал (502/503 от прокси) — копия полезнее страницы ошибки. При 500
+    // сломан сам раздел: годится только его копия. Касса под чужим заголовком
+    // запутает, а страница ошибки скажет, что случилось.
     if (res.status >= 500) {
-      const cached = await findPage(cache, req.url);
+      const cached = await findPage(cache, req.url, res.status !== 500);
       if (cached) return cached;
     }
     return res;

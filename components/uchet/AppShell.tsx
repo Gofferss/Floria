@@ -69,19 +69,10 @@ function RailItem({ item, active }: { item: NavItem; active: boolean }) {
     <>
       <Icon className="h-6 w-6" />
       <span className="mt-1 text-[11px] font-medium leading-tight">{item.label}</span>
-      {!item.ready && <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/35">скоро</span>}
     </>
   );
 
   const base = "relative flex w-full flex-col items-center rounded-xl px-1 py-2.5 text-center transition";
-
-  if (!item.ready) {
-    return (
-      <span className={`${base} cursor-default text-white/30`} aria-disabled="true" title="Раздел в разработке">
-        {body}
-      </span>
-    );
-  }
 
   return (
     <Link
@@ -110,7 +101,7 @@ export function AppShell({ renderedAt, staffName, isOwner, isCourier, isTraining
   const work = isCourier ? COURIER_NAV : WORK_NAV;
   const items = isOwner ? [...work, ...OWNER_NAV] : work;
   useOfflineSupport(
-    items.filter((i) => i.ready).map((i) => i.href),
+    items.filter((i) => !i.inAdmin).map((i) => i.href),
     `${employee?.id ?? "-"}|${shift?.openedAt ?? "-"}`
   );
   const dataTime = timeFmt.format(new Date(renderedAt));

@@ -4,7 +4,8 @@ import { realLocationIds } from "@/lib/uchet/summary";
 // ================================================================
 // Клиенты — одна база на сайт и магазин (customers, ключ — телефон в
 // виде +7XXXXXXXXXX). Сайт заводит клиента при заказе и входе по SMS,
-// касса — когда флорист вбивает телефон покупателя.
+// касса — когда флорист вбивает телефон покупателя. Вход через VK номера не
+// даёт, поэтому телефона в карточке может не быть.
 //
 // Покупки — из трёх мест: заказы сайта (orders.customer_id), чеки кассы
 // и заказы магазина. Чеки «Тренировки» не считаются: это пробы.
@@ -15,7 +16,8 @@ import { realLocationIds } from "@/lib/uchet/summary";
 export type CustomerRow = {
   id: string;
   name: string | null;
-  phone: string;
+  /** Пусто у тех, кто вошёл на сайт без номера, например через VK. */
+  phone: string | null;
   email: string | null;
   birthday: string | null;
   notes: string | null;
@@ -37,7 +39,7 @@ const num = (v: unknown) => {
 type Base = {
   id: string;
   full_name: string | null;
-  phone: string;
+  phone: string | null;
   email: string | null;
   birthday: string | null;
   notes: string | null;

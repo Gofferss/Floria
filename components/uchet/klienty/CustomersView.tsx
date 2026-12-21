@@ -68,7 +68,7 @@ export function CustomersView({ customers, query }: { customers: CustomerRow[]; 
                   <span className="min-w-[180px] flex-1">
                     <span className="block font-semibold text-zinc-900">{c.name || "Без имени"}</span>
                     <span className="block text-sm tabular-nums text-zinc-500">
-                      {prettyPhone(c.phone)}
+                      {c.phone ? prettyPhone(c.phone) : "телефона нет"}
                       {c.hasAccount && " · есть вход на сайт"}
                     </span>
                   </span>
@@ -138,13 +138,17 @@ function CustomerCard({ c, onClose }: { c: CustomerRow; onClose: () => void }) {
   }
 
   return (
-    <Panel label={`Клиент: ${c.name ?? c.phone}`} onClose={onClose}>
+    <Panel label={`Клиент: ${c.name || c.phone || "без имени"}`} onClose={onClose}>
       <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-zinc-100 bg-white px-5 py-4">
         <div>
           <h2 className="font-display text-lg font-semibold text-zinc-900">{c.name || "Без имени"}</h2>
-          <a href={`tel:${c.phone}`} className="text-sm font-semibold tabular-nums text-lavender-700 underline underline-offset-2">
-            {prettyPhone(c.phone)}
-          </a>
+          {c.phone ? (
+            <a href={`tel:${c.phone}`} className="text-sm font-semibold tabular-nums text-lavender-700 underline underline-offset-2">
+              {prettyPhone(c.phone)}
+            </a>
+          ) : (
+            <p className="text-sm text-zinc-500">Телефона нет</p>
+          )}
         </div>
         <CloseButton onClose={onClose} />
       </div>
