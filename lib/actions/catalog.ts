@@ -195,12 +195,17 @@ export async function updateProduct(
 export async function toggleProductActive(id: string, isActive: boolean): Promise<ActionResult<null>> {
   await requireStaff();
 
-  const { error } = await getSupabaseAdmin().from("products").update({ is_active: isActive }).eq("id", id);
+  // Букет могут завести заранее, скрытым и без цены. Форма такой не сохранит,
+  // а кнопка «Показать» в списке отправила бы его на сайт за 0 ₽.
+  let query = getSupabaseAdmin().from("products").update({ is_active: isActive }).eq("id", id);
+  if (isActive) query = query.gt("price", 0);
+  const { data, error } = await query.select("id").maybeSingle();
 
   if (error) {
     console.error("[toggleProductActive]", error.message);
     return { success: false, error: "Не удалось изменить статус товара" };
   }
+  if (!data) return { success: false, error: isActive ? "Сначала укажите цену" : "Букет не найден — возможно, его удалили" };
 
   revalidatePath("/admin/catalog");
   revalidatePath("/catalog");

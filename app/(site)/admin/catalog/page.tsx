@@ -268,7 +268,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
                       </CatalogEditLink>
                     </td>
                     <td className="hidden px-5 py-4 font-body text-sm text-ink/60 lg:table-cell">{categoryName(product)}</td>
-                    <td className="whitespace-nowrap px-3 py-4 font-body text-sm text-ink/60 lg:px-5">{currency.format(product.price)}</td>
+                    <td className="whitespace-nowrap px-3 py-4 font-body text-sm text-ink/60 lg:px-5">{product.price > 0 ? currency.format(product.price) : <span className="font-semibold text-red-600">нет цены</span>}</td>
                     <td className="px-3 py-4 lg:px-5">
                       <AvailabilityToggle
                         productId={product.id}

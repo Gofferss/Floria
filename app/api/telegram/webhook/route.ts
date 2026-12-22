@@ -1,4 +1,5 @@
 import { answerPanelQuery, handlePanelCallback, isPanelChat, sendOwnerPanel, type WidgetQuery } from "@/lib/telegram/owner-panel";
+import { handleOwnerPhoto, handleOwnerPhotoText, handlePhotoCallback, handlePhotoCaptionText, type IncomingPhoto } from "@/lib/telegram/photo-jobs";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import {
@@ -207,6 +208,11 @@ type TelegramUpdate = {
     from?: { id: number; first_name?: string; username?: string; is_bot?: boolean };
     text?: string;
     contact?: { phone_number: string; user_id?: number };
+    /** Фото букета от владельца — lib/telegram/photo-jobs.ts. */
+    photo?: IncomingPhoto["photo"];
+    document?: IncomingPhoto["document"];
+    caption?: string;
+    media_group_id?: string;
     /** Служебное «… закрепил(а) сообщение» — приходит, когда бот закрепляет панель. */
     pinned_message?: unknown;
   };
@@ -573,7 +579,8 @@ async function handleContactShared(
 
 async function handleMessage(message: NonNullable<TelegramUpdate["message"]>): Promise<void> {
   const chatId = message.chat.id;
-  const text = message.text?.trim() ?? "";
+  // У фото и файлов текст лежит в подписи, а не в text.
+  const text = (message.text ?? message.caption ?? "").trim();
 
   // Служебные сообщения (бот закрепил панель владельца) и сообщения ботов —
   // не ответ человека. Раньше на них проваливалось в «Выберите действие:», а
@@ -581,6 +588,10 @@ async function handleMessage(message: NonNullable<TelegramUpdate["message"]>): P
   if (message.pinned_message || message.from?.is_bot) return;
 
   await ensureBotUser(chatId, message.from?.first_name, message.from?.username);
+
+  // Фото от владельца — в очередь на обработку. От остальных — как раньше.
+  if ((message.photo || message.document) && (await handleOwnerPhoto(chatId, message))) return;
+  if (message.text && (await handleOwnerPhotoText(chatId, message.message_id, text))) return;
 
   if (message.contact) {
     const priorSession = await getSession(chatId);
@@ -689,6 +700,11 @@ async function handleMessage(message: NonNullable<TelegramUpdate["message"]>): P
     return;
   }
 
+  if (session.state === "awaiting_photo_caption") {
+    await handlePhotoCaptionText(chatId, String(session.pending.photoJobId ?? ""), text);
+    return;
+  }
+
   if (session.state === "awaiting_phone") {
     await handleBonusPhoneSubmitted(chatId, text, menuMessageId);
     return;
@@ -720,6 +736,13 @@ async function handleMessage(message: NonNullable<TelegramUpdate["message"]>): P
   if (session.state === "awaiting_review_reply") {
     const orderId = session.pending.orderId as string | undefined;
     const orderNumber = (session.pending.orderNumber as string | undefined) ?? "—";
+
+    // Фото, голосовое или наклейка без слов: раньше сохранялся пустой отзыв,
+    // а клиенту обещали разобраться. Просим описать словами и ждём дальше.
+    if (!text) {
+      await sendMessage(chatId, "Фото и голосовые я передать не умею. Напишите, пожалуйста, словами, что случилось, — передам в студию.");
+      return;
+    }
 
     if (orderId) {
       await saveOrderFeedback(orderId, orderNumber, text);
@@ -757,6 +780,12 @@ async function handleCallbackQuery(
   // Кнопки панели владельца (пока Telegram не пускает к виджетам) — свой обработчик.
   if (data.startsWith("panel:")) {
     await handlePanelCallback({ id: callbackQuery.id, data, chatId, messageId });
+    return;
+  }
+
+  // Кнопки под готовым фото букета: переделать, подписи, файлами.
+  if (data.startsWith("photo:")) {
+    await handlePhotoCallback({ id: callbackQuery.id, data, chatId });
     return;
   }
 

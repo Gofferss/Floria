@@ -161,6 +161,8 @@ export type BotSessionState =
   | "awaiting_remind_days"
   | "awaiting_phone"
   | "awaiting_otp_code"
+  // Владелец нажал «Название и цена» под готовым фото букета (photo-jobs.ts).
+  | "awaiting_photo_caption"
   // Ждём ответ на просьбу об отзыве. Ставится в askForReview, снимается
   // первым же сообщением клиента. Нужно ровно затем, чтобы отличить
   // «человек отвечает на наш вопрос» от «человек тыкает в бота»: раньше

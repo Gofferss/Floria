@@ -1,0 +1,10 @@
+{
+  "site": "https://floria-simferopol.ru",
+  "env_file": "C:/путь/к/сайту/.env.local",
+  "comfy": "E:/FloriaAI/app/ComfyUI_windows_portable",
+  "cutout": "E:/FloriaAI/models/cutout.onnx",
+  "data": "E:/FloriaAI/data",
+  "edge": "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "games": ["DuneSandbox"],
+  "need_mb": 6500
+}

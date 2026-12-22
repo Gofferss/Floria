@@ -55,7 +55,7 @@ export function ProductForm({ categories, product }: ProductFormProps) {
   const [slugTouched, setSlugTouched] = useState(isEditing);
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? categories[0]?.id ?? "");
   const [description, setDescription] = useState(product?.description ?? "");
-  const [price, setPrice] = useState(product ? String(product.price) : "");
+  const [price, setPrice] = useState(product?.price ? String(product.price) : "");
   const [pricingMode, setPricingMode] = useState<PricingMode>(product?.pricingMode ?? "bouquet");
   const [oldPrice, setOldPrice] = useState(product?.oldPrice != null ? String(product.oldPrice) : "");
   const [stockQuantity, setStockQuantity] = useState(product ? String(product.stockQuantity) : "0");
