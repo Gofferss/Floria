@@ -22,7 +22,7 @@
 
 ## Установка
 
-Нужны Windows, видеокарта NVIDIA от 12 ГБ, 64 ГБ памяти, Python с `numpy`, `opencv-python`, `pillow`, `onnxruntime`, браузер Edge.
+Нужны Windows, видеокарта NVIDIA от 12 ГБ, 64 ГБ памяти, 36 ГБ на быстром диске (SSD), Python с `numpy`, `opencv-python`, `pillow`, `onnxruntime`, браузер Edge.
 
 - [ComfyUI portable](https://github.com/comfyanonymous/ComfyUI/releases).
 - Модели Qwen-Image-Edit-2511 (Apache 2.0, Hugging Face): `qwen_image_edit_2511_fp8mixed`, `qwen_2.5_vl_7b_fp8_scaled`, `qwen_image_vae`, `Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16`. Папки указать в `ComfyUI/extra_model_paths.yaml`.
