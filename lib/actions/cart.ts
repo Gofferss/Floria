@@ -25,7 +25,7 @@ export async function checkCart(items: CartCheckItem[]): Promise<CartFreshItem[]
   const products = await getProductsForCart([...new Set(asked.map((i) => i.productSlug))]);
   return asked.map((item): CartFreshItem => {
     const product = products.get(item.productSlug);
-    if (!product || !isInSeason(product.seasonMonths)) return { id: item.id, available: false };
+    if (!product || !isInSeason(product.seasonMonths) || product.pricingMode === "on_request") return { id: item.id, available: false };
     const size = product.sizes.find((s) => s.label === item.size) ?? product.sizes[0];
     return {
       id: item.id,

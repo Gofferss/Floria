@@ -18,6 +18,7 @@ export function ProductCard({ product }: { product: Product }) {
   const { addItem } = useCart();
   const defaultSize = product.sizes[0];
   const coverImage = product.images[0];
+  const onRequest = product.pricingMode === "on_request";
 
   function handleQuickAdd(e: React.MouseEvent) {
     e.preventDefault();
@@ -76,14 +77,16 @@ export function ProductCard({ product }: { product: Product }) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleQuickAdd}
-          aria-label={`Быстро добавить «${product.name}» в корзину`}
-          className="absolute bottom-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink opacity-0 shadow-sm transition group-hover:opacity-100 hover:bg-gold-500 hover:text-white"
-        >
-          <CartIcon className="h-4 w-4" />
-        </button>
+        {!onRequest && (
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            aria-label={`Быстро добавить «${product.name}» в корзину`}
+            className="absolute bottom-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink opacity-0 shadow-sm transition group-hover:opacity-100 hover:bg-gold-500 hover:text-white"
+          >
+            <CartIcon className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
@@ -94,7 +97,7 @@ export function ProductCard({ product }: { product: Product }) {
 
         <div className="mt-auto flex items-baseline gap-2 pt-3">
           <span className="font-display text-base font-semibold text-ink sm:text-lg">
-            {currency.format(product.basePrice)}
+            {onRequest ? "Цена по запросу" : currency.format(product.basePrice)}
             {product.pricingMode === "per_stem" && (
               // Без этой подписи «450 ₽» у поштучной срезки читалось бы как
               // цена целого букета — и покупатель удивился бы в корзине.

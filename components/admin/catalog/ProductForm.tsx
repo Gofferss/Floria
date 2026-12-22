@@ -167,7 +167,7 @@ export function ProductForm({ categories, product }: ProductFormProps) {
     }
     if (!categoryId) next.categoryId = "Выберите категорию";
     const priceNumber = Number(price);
-    if (!price || !Number.isFinite(priceNumber) || priceNumber <= 0) {
+    if (pricingMode !== "on_request" && (!price || !Number.isFinite(priceNumber) || priceNumber <= 0)) {
       next.price = "Укажите цену больше нуля";
     }
     setErrors(next);
@@ -356,11 +356,12 @@ export function ProductForm({ categories, product }: ProductFormProps) {
 
         {/* За что назначена цена. Влияет на витрину: у поштучных товаров
             рядом с ценой появляется «/ шт», а количество в корзине означает
-            штуки, а не букеты. */}
+            штуки, а не букеты. «По запросу» — цены нет вовсе. */}
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:gap-3">
           {([
             { value: "bouquet", label: "За букет", hint: "цена за готовый букет целиком" },
             { value: "per_stem", label: "За штуку", hint: "поштучная срезка, количество выбирает покупатель" },
+            { value: "on_request", label: "По запросу", hint: "вместо корзины — кнопка «Узнать цену»" },
           ] as const).map((option) => (
             <label
               key={option.value}
@@ -386,7 +387,7 @@ export function ProductForm({ categories, product }: ProductFormProps) {
           ))}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {pricingMode !== "on_request" && <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Цена, ₽" htmlFor="productPrice" required error={errors.price}>
             <input
               id="productPrice"
@@ -410,7 +411,7 @@ export function ProductForm({ categories, product }: ProductFormProps) {
               className={inputClass()}
             />
           </FormField>
-        </div>
+        </div>}
       </div>
 
       <div className="rounded-3xl border border-lavender-100 bg-white p-5 sm:p-7">

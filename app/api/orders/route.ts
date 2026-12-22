@@ -203,6 +203,14 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    // Букет могли перевести на «цену по запросу», пока он лежал в корзине:
+    // иначе он ушёл бы в заказ за ноль рублей.
+    if (product.pricingMode === "on_request") {
+      return NextResponse.json(
+        { error: `Цену букета «${product.name}» нужно уточнить — уберите его из корзины и оставьте заявку на его странице` },
+        { status: 400 }
+      );
+    }
     if (product.availabilityMode === "made_to_order") hasMadeToOrder = true;
     const size = product.sizes.find((s) => s.label === item.size) ?? product.sizes[0];
     resolvedItems.push({

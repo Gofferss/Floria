@@ -105,7 +105,7 @@ export function clearTraces(): void {
 // ---------- Покупки ----------
 // По этим данным Метрика сама ведёт цели «корзина» и «заказ» и считает выручку.
 
-type Goods = { id: string; name: string; price: number; quantity?: number; variant?: string };
+type Goods = { id: string; name: string; /** Нет у букетов с ценой по запросу. */ price?: number; quantity?: number; variant?: string };
 
 function commerce(action: "detail" | "add" | "purchase", products: Goods[], actionField?: { id: string; revenue: number }): void {
   if (typeof window === "undefined" || !canCount(window.location.pathname)) return;

@@ -70,7 +70,7 @@ function validateProductInput(input: ProductInput): string | null {
     return "URL-адрес может содержать только латиницу, цифры и дефисы";
   }
   if (!input.categoryId) return "Выберите категорию";
-  if (!Number.isFinite(input.price) || input.price <= 0) return "Укажите цену больше нуля";
+  if (input.pricingMode !== "on_request" && (!Number.isFinite(input.price) || input.price <= 0)) return "Укажите цену больше нуля";
   if (input.oldPrice !== null && input.oldPrice < input.price) {
     return "Старая цена не может быть меньше текущей";
   }
@@ -101,8 +101,8 @@ export async function createProduct(
       name: input.name.trim(),
       slug: input.slug.trim(),
       description: input.description.trim() || null,
-      price: input.price,
-      old_price: input.oldPrice,
+      price: input.pricingMode === "on_request" ? 0 : input.price,
+      old_price: input.pricingMode === "on_request" ? null : input.oldPrice,
       stock_quantity: input.stockQuantity,
       is_available: true,
       is_active: input.isActive,
@@ -159,8 +159,8 @@ export async function updateProduct(
       name: input.name.trim(),
       slug: input.slug.trim(),
       description: input.description.trim() || null,
-      price: input.price,
-      old_price: input.oldPrice,
+      price: input.pricingMode === "on_request" ? 0 : input.price,
+      old_price: input.pricingMode === "on_request" ? null : input.oldPrice,
       stock_quantity: input.stockQuantity,
       is_active: input.isActive,
       availability_mode: input.availabilityMode,
@@ -198,7 +198,7 @@ export async function toggleProductActive(id: string, isActive: boolean): Promis
   // Букет могут завести заранее, скрытым и без цены. Форма такой не сохранит,
   // а кнопка «Показать» в списке отправила бы его на сайт за 0 ₽.
   let query = getSupabaseAdmin().from("products").update({ is_active: isActive }).eq("id", id);
-  if (isActive) query = query.gt("price", 0);
+  if (isActive) query = query.or("price.gt.0,pricing_mode.eq.on_request");
   const { data, error } = await query.select("id").maybeSingle();
 
   if (error) {

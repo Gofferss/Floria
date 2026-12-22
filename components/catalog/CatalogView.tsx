@@ -91,6 +91,8 @@ export function CatalogView({
       if (selectedAvailability.size > 0 && !selectedAvailability.has(product.availabilityMode)) {
         return false;
       }
+      // Цена по запросу ни в какие границы не попадает.
+      if ((from !== null || to !== null) && product.pricingMode === "on_request") return false;
       if (from !== null && product.basePrice < from) return false;
       if (to !== null && product.basePrice > to) return false;
       if (words.length) {

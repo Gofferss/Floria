@@ -76,6 +76,7 @@ export async function repeatOrder(orderId: string): Promise<RepeatResult> {
     .select("id, slug, name, nickname, price, images, availability_mode, is_addon")
     .in("id", productIds.length ? productIds : ["00000000-0000-0000-0000-000000000000"])
     .eq("is_active", true)
+    .neq("pricing_mode", "on_request")
     .or(inSeasonFilter());
 
   const byId = new Map((products ?? []).map((p) => [p.id as string, p]));

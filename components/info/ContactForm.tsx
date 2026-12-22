@@ -12,10 +12,21 @@ import { callbackRequested } from "@/lib/metrika";
 
 type Errors = Partial<Record<"name" | "phone", string>>;
 
-export function ContactForm() {
+type ContactFormProps = {
+  title?: string;
+  text?: string;
+  /** Чем заполнить сообщение заранее — например, названием букета. */
+  initialMessage?: string;
+};
+
+export function ContactForm({
+  title = "Задать вопрос",
+  text = "Оставьте номер — перезвоним и поможем подобрать букет или рассчитать оформление.",
+  initialMessage = "",
+}: ContactFormProps) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialMessage);
   const [consentGiven, setConsentGiven] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<"form" | "sending" | "sent">("form");
@@ -78,7 +89,7 @@ export function ContactForm() {
           onClick={() => {
             setName("");
             setPhone("");
-            setMessage("");
+            setMessage(initialMessage);
             setConsentGiven(false);
             setStatus("form");
           }}
@@ -92,10 +103,9 @@ export function ContactForm() {
 
   return (
     <div className="rounded-3xl border border-lavender-100 bg-white p-5 sm:p-7">
-      <h2 className="font-display text-lg font-semibold text-ink">Задать вопрос</h2>
+      <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
       <p className="mt-1.5 font-body text-sm leading-relaxed text-ink/60">
-        Оставьте номер — перезвоним и поможем подобрать букет или рассчитать
-        оформление.
+        {text}
       </p>
 
       {submitError && (

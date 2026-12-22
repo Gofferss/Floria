@@ -24,6 +24,9 @@ export function ProductSchema({
   availabilityMode: AvailabilityMode;
   outOfSeason?: boolean;
 }) {
+  // Товар без цены поисковики считают ошибкой разметки, а ноль — бесплатным.
+  if (price <= 0) return null;
+
   const schema = {
     "@context": "https://schema.org",
     "@type": "Product",

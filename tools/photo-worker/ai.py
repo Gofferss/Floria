@@ -53,8 +53,9 @@ class Comfy:
             cwd=self.folder, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
         with open(self.pid_file, "w") as f:
             f.write(str(self.proc.pid))
-        # С обычного жёсткого диска первый запуск занимает до двух минут.
-        until = time.time() + 300
+        # С обычного жёсткого диска это до двух минут, а пока на него качает Steam — и больше пяти.
+        # Вместе с рисованием — не дольше 15 минут: столько очередь сайта держит задание.
+        until = time.time() + 480
         while time.time() < until:
             if self.alive():
                 return
@@ -62,7 +63,7 @@ class Comfy:
                 raise AiError("программа рисования не запустилась.")
             time.sleep(2)
         self.stop()
-        raise AiError("программа рисования не запустилась за пять минут.")
+        raise AiError("программа рисования не запустилась за восемь минут. Возможно, диск занят: Steam качает игру.")
 
     def stop(self):
         """Останавливаем только свою программу: ту, что запустили сами."""
@@ -140,7 +141,7 @@ class Comfy:
                 break
             if time.time() > until:
                 self.stop()
-                raise AiError("рисование заняло больше семи минут, я его остановил.")
+                raise AiError("рисование заняло больше семи минут, я его остановил. Возможно, диск занят: Steam качает игру.")
             time.sleep(1)
         images = [i for out in seen["outputs"].values() for i in out.get("images", [])]
         if not images:

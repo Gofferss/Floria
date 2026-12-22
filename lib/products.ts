@@ -57,11 +57,13 @@ export type Product = {
  * "per_stem" — за одну штуку: так продают поштучную срезку, и покупатель
  * сам выбирает, сколько взять. На витрине это меняет подпись у цены, а в
  * корзине количество означает штуки, а не букеты.
+ * "on_request" — цену называем по заявке: свадебные букеты, оформление стола.
+ * В корзину такой не кладётся, в прайс Яндекса не идёт.
  */
-export type PricingMode = "bouquet" | "per_stem";
+export type PricingMode = "bouquet" | "per_stem" | "on_request";
 
 export function parsePricingMode(value: string | null | undefined): PricingMode {
-  return value === "per_stem" ? "per_stem" : "bouquet";
+  return value === "per_stem" || value === "on_request" ? value : "bouquet";
 }
 
 /** Запасной размер для товаров, у которых в attributes нет ни одного */
@@ -300,6 +302,7 @@ export async function getPriceBounds(): Promise<{ min: number; max: number }> {
       .eq("is_active", true)
       .or(inSeasonFilter())
       .eq("is_addon", false)
+      .neq("pricing_mode", "on_request")
       .order("price", { ascending: true })
       .limit(1)
       .maybeSingle(),
@@ -309,6 +312,7 @@ export async function getPriceBounds(): Promise<{ min: number; max: number }> {
       .eq("is_active", true)
       .or(inSeasonFilter())
       .eq("is_addon", false)
+      .neq("pricing_mode", "on_request")
       .order("price", { ascending: false })
       .limit(1)
       .maybeSingle(),

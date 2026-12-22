@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductGallery } from "@/components/product/ProductGallery";
 import { ProductPurchasePanel } from "@/components/product/ProductPurchasePanel";
+import { ProductRequestPanel } from "@/components/product/ProductRequestPanel";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { ProductViewTracker } from "@/components/analytics/ProductViewTracker";
 import { ProductSchema } from "@/components/seo/ProductSchema";
@@ -33,9 +34,13 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   // С маленьким названием: у нескольких букетов полное название одинаковое,
   // и поисковик считал их одной и той же страницей.
   const title = orderTitle(product);
-  const description = `${title} — ${product.basePrice.toLocaleString("ru-RU")} ₽${product.pricingMode === "per_stem" ? " за штуку" : ""}. ${product.description} Доставка по Симферополю от студии Floria.`;
+  const onRequest = product.pricingMode === "on_request";
+  const price = onRequest
+    ? "под заказ, цена по запросу"
+    : `${product.basePrice.toLocaleString("ru-RU")} ₽${product.pricingMode === "per_stem" ? " за штуку" : ""}`;
+  const description = `${title} — ${price}. ${product.description} Доставка по Симферополю от студии Floria.`;
   return {
-    title: `${title} — купить в Симферополе, Floria`,
+    title: `${title} — ${onRequest ? "заказать" : "купить"} в Симферополе, Floria`,
     description,
     alternates: { canonical: `/catalog/${product.slug}` },
     openGraph: { title, description, images: product.images.slice(0, 1) },
@@ -103,7 +108,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </p>
 
           <div className="mt-8 border-t border-lavender-100 pt-8">
-            {inSeason ? (
+            {inSeason && product.pricingMode === "on_request" ? (
+              <ProductRequestPanel product={product} />
+            ) : inSeason ? (
               <ProductPurchasePanel product={product} />
             ) : (
               // Страница открывается по старым ссылкам и из поиска: лучше честно

@@ -22,6 +22,7 @@ type AdminProductRow = {
   name: string;
   slug: string;
   price: number;
+  pricing_mode: string | null;
   is_active: boolean;
   availability_mode: string | null;
   season_months: number[] | null;
@@ -90,7 +91,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
 
   const { data, error } = await getSupabaseAdmin()
     .from("products")
-    .select("id, name, slug, price, is_active, availability_mode, season_months, nickname, images, product_categories ( name, slug )")
+    .select("id, name, slug, price, pricing_mode, is_active, availability_mode, season_months, nickname, images, product_categories ( name, slug )")
     .eq("is_addon", false)
     .order("created_at", { ascending: false });
 
@@ -268,7 +269,7 @@ export default async function AdminCatalogListPage({ searchParams }: { searchPar
                       </CatalogEditLink>
                     </td>
                     <td className="hidden px-5 py-4 font-body text-sm text-ink/60 lg:table-cell">{categoryName(product)}</td>
-                    <td className="whitespace-nowrap px-3 py-4 font-body text-sm text-ink/60 lg:px-5">{product.price > 0 ? currency.format(product.price) : <span className="font-semibold text-red-600">нет цены</span>}</td>
+                    <td className="whitespace-nowrap px-3 py-4 font-body text-sm text-ink/60 lg:px-5">{product.pricing_mode === "on_request" ? "по запросу" : product.price > 0 ? currency.format(product.price) : <span className="font-semibold text-red-600">нет цены</span>}</td>
                     <td className="px-3 py-4 lg:px-5">
                       <AvailabilityToggle
                         productId={product.id}
