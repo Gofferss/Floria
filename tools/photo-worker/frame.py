@@ -9,28 +9,71 @@ class Framer:
     def __init__(self, cutout_model):
         self.path, self.session = cutout_model, None
 
-    def box(self, rgb):
-        """Границы букета. Простой порог не годится: светлая упаковка на светлой стене сливается с фоном."""
+    def find(self, rgb):
+        """Границы букета и его контур. Простой порог не годится: светлая упаковка на светлой стене сливается с фоном."""
         if self.session is None:
             import onnxruntime as ort
             o = ort.SessionOptions()
             o.intra_op_num_threads, o.log_severity_level = 12, 3
+            # Иначе обработчик держал бы до 11 ГБ памяти всё время, пока включён.
+            o.enable_cpu_mem_arena = o.enable_mem_pattern = False
             self.session = ort.InferenceSession(self.path, o, providers=["CPUExecutionProvider"])
         x = cv2.resize(rgb, (1024, 1024), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
         x = ((x - (.485, .456, .406)) / (.229, .224, .225)).astype(np.float32).transpose(2, 0, 1)[None]
-        mask = (self.session.run(None, {self.session.get_inputs()[0].name: x})[-1].squeeze() > 0).astype(np.uint8)
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+        raw = (self.session.run(None, {self.session.get_inputs()[0].name: x})[-1].squeeze() > 0).astype(np.uint8)
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(raw)
         if count < 2 or stats[1:, 4].max() < 1024 * 1024 * .03:
-            return None
+            return None, None
         keep = [i for i in range(1, count) if stats[i, 4] > stats[1:, 4].max() * .02]
         ys, xs = np.where(np.isin(labels, keep))
         h, w = rgb.shape[:2]
-        return int(xs.min() * w / 1024), int(ys.min() * h / 1024), int((xs.max() + 1) * w / 1024), int((ys.max() + 1) * h / 1024)
+        box = int(xs.min() * w / 1024), int(ys.min() * h / 1024), int((xs.max() + 1) * w / 1024), int((ys.max() + 1) * h / 1024)
+        return box, cv2.resize(raw.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > .3
 
 
 def cut_off(box, width):
     """Букет упёрся в край кадра — веточку или лист обрезало."""
     return box[0] <= width * .006 or box[2] >= width * .994
+
+
+def _spread(values, use, sigma):
+    """Размытие, в котором участвуют только точки use."""
+    weight = cv2.GaussianBlur(use.astype(np.float32), (0, 0), sigma)
+    total = cv2.GaussianBlur(values * use[..., None].astype(np.float32), (0, 0), sigma)
+    return total / np.maximum(weight, 1e-4)[..., None], weight
+
+
+def clean_floor(image, box, mask):
+    """Убирает пятна и чужие тени на полу: ИИ их сочиняет, словами в задании не запретить.
+
+    У самого букета остаётся мягкая тень, дальше пол ровный. Букет не меняется.
+    """
+    a = np.asarray(image.convert("RGB")).astype(np.float32)
+    h, w = a.shape[:2]
+    W, H = 512, round(h * 512 / w)
+    v = cv2.resize(a, (W, H), interpolation=cv2.INTER_AREA)
+    near = cv2.dilate(cv2.resize(mask.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST), np.ones((7, 7), np.uint8)) > 0
+    use = ~near
+    for _ in range(6):  # каким был бы пол без теней: с каждым кругом тёмные места выпадают из расчёта
+        wall, weight = _spread(v, use, 40)
+        use = ~near & (np.abs((wall - v).mean(2)) < 4) & (weight > .02)
+    part = np.clip(weight / .15, 0, 1)[..., None]
+    wall = cv2.GaussianBlur(wall * part + _spread(v, use, 110)[0] * (1 - part), (0, 0), 12)
+    shade = v - wall
+    # Тень серая. Цветное за контуром — веточка или лента, которую контур пропустил: не трогаем.
+    tint = np.abs(shade - shade.mean(2, keepdims=True)).max(2)
+    plant = cv2.morphologyEx(((tint > 14) & ~near).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    plant = cv2.dilate(plant, np.ones((7, 7), np.uint8))
+    away = cv2.distanceTransform((~near).astype(np.uint8), cv2.DIST_L2, 5) / W
+    soft = np.minimum(_spread(shade, ~near & (plant == 0), 7)[0], 0) * (.8 * np.exp(-(away / .035) ** 2))[..., None]
+    floor = cv2.resize(wall + soft, (w, h), interpolation=cv2.INTER_CUBIC)
+    hold = mask | (cv2.resize(plant, (w, h), interpolation=cv2.INTER_NEAREST) > 0)
+    hold = cv2.GaussianBlur(cv2.dilate(hold.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), (0, 0), 3)
+    # Верх не трогаем: теней там нет, зато есть прозрачная плёнка, почти неотличимая от стены.
+    top, tall = box[1], box[3] - box[1]
+    lower = np.clip((np.arange(h) - top - tall * .35) / (tall * .2), 0, 1)[:, None]
+    change = ((1 - hold) * lower)[..., None]
+    return Image.fromarray((a * (1 - change) + floor * change).clip(0, 255).astype(np.uint8))
 
 
 def even_light(image):

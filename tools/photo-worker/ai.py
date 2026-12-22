@@ -8,7 +8,7 @@ W, H, STEPS = 1024, 1536, 8
 # Ничего не перечислять («ягоды, шишки, хлопок»): названное ИИ дорисовывает.
 PROMPT = """Turn this photo into a clean studio product photo of the same flower arrangement.
 Keep the arrangement exactly the same: the same elements in the same number, type, colour, size and position as in the photo. Everything visible in the photo stays visible. Do not add anything that is not in the photo, do not remove, replace or restyle anything in the arrangement. The wrapping paper, box or basket keeps its colour, material and shape, but is plain, without any printed text, logo, sticker or label.
-Remove the person, hands, clothes, phone, furniture and everything behind. Show only the arrangement, complete, standing upright on a seamless very light grey, almost white studio surface with only a faint, blurred contact shadow right under it.
+Remove the person, hands, clothes, phone, furniture and everything behind. Show only the arrangement, complete, standing upright on a seamless very light grey, almost white studio surface with only a faint, blurred contact shadow right under it. The wall and the floor are completely smooth, even and empty.
 The arrangement is large: it fills about 78 percent of the frame width, with clear empty margins on the left and right so no leaf or branch touches the frame edge, and it stands in the lower part of a vertical frame, with empty plain very light grey wall above it.
 Even soft diffused studio light, no direct sunlight, no patterned or hard shadows on the floor or wall, neutral white balance, true natural colours. Photorealistic, sharp, fine detail."""
 
@@ -63,15 +63,6 @@ class Comfy:
             time.sleep(2)
         self.stop()
         raise AiError("программа рисования не запустилась за пять минут.")
-
-    def release(self):
-        """Отдать видеопамять, оставив модель в обычной: следующий раз быстрее."""
-        if self.loaded:
-            try:
-                self._post("/free", json.dumps({"unload_models": True, "free_memory": False}).encode(), timeout=20)
-            except (OSError, urllib.error.URLError):
-                pass
-            self.loaded = False
 
     def stop(self):
         """Останавливаем только свою программу: ту, что запустили сами."""

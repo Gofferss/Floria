@@ -74,7 +74,7 @@ function fileOf(message: IncomingPhoto): { fileId: string } | { error: string } 
 function whenReady(worker: WorkerState, ahead: number): string {
   if (worker === "offline") return "Компьютер сейчас не на связи. Сделаю, как только он включится.";
   if (worker === "busy") return "Видеокарта занята игрой или другой программой. Сделаю, как только освободится.";
-  return ahead > 0 ? `Перед ним в очереди: ${ahead}. Пришлю сюда по готовности.` : "Делаю, это одна–три минуты.";
+  return ahead > 0 ? `Перед ним в очереди: ${ahead}. Пришлю сюда по готовности.` : "Делаю. Первое фото — до пяти минут, следующие подряд — около минуты.";
 }
 
 /** Фото от владельца. false — это не фото или не владелец: дальше обычный бот. */

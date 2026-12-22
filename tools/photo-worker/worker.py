@@ -14,12 +14,15 @@ sys.path.insert(0, HERE)
 import cards, desktop
 from ai import AiError, Comfy
 from cards import CardError
-from frame import Framer, cut_off, side_by_side, story_and_square
+from frame import Framer, clean_floor, cut_off, side_by_side, story_and_square
 from telegram import Telegram, TelegramError
 
 Image.MAX_IMAGE_PIXELS = 120_000_000
-POLL, POLL_IDLE = 5, 15          # секунд между вопросами сайту: в работе и когда давно тихо
-REST_AFTER, STOP_AFTER = 45, 600  # отдать видеопамять, остановить ComfyUI
+POLL, POLL_IDLE = 5, 15  # секунд между вопросами сайту: в работе и когда давно тихо
+# Столько ИИ ждёт следующее фото, потом освобождает память. Раньше отдавать нельзя:
+# модель читается с диска заново, и это лишние две минуты. Игра его не ждёт — перед
+# ней ИИ останавливается сразу.
+STOP_AFTER = 300
 
 
 def load_config():
@@ -122,19 +125,21 @@ class Worker:
         for seed in (job["seed"], random.randint(2, 2_000_000_000)):
             started = time.time()
             image = self.comfy.redraw(source, seed)
-            box = self.framer.box(np.asarray(image))
+            box, mask = self.framer.find(np.asarray(image))
             self.log.info("нарисовал за %d с%s", time.time() - started, "" if box else ", букета не видно")
             if box and (best is None or not cut_off(box, image.width)):
-                best = (image, box)
+                best = (image, box, mask)
             if box and not cut_off(box, image.width):
                 break
         if best is None:
             raise AiError("на снимке не нашёлся букет. Пришлите фото, где он виден целиком.")
-        story, square = story_and_square(*best)
-        best[0].save(os.path.join(folder, "ai.png"))
+        image, box, mask = best
+        image.save(os.path.join(folder, "ai.png"))
+        image = clean_floor(image, box, mask)
+        story, square = story_and_square(image, box)
         story.save(os.path.join(folder, "story_clean.jpg"), quality=95)
         square.save(os.path.join(folder, "site.jpg"), quality=94)
-        side_by_side(source, lower_part(best[0])).save(os.path.join(folder, "compare.jpg"), quality=90)
+        side_by_side(source, lower_part(image)).save(os.path.join(folder, "compare.jpg"), quality=90)
 
     def make_cards(self, job, folder):
         path = lambda name: os.path.join(folder, name)
@@ -238,8 +243,6 @@ class Worker:
             quiet = time.time() - last_job
             if quiet > STOP_AFTER and self.comfy.proc:
                 self.comfy.stop()
-            elif quiet > REST_AFTER:
-                self.comfy.release()
             time.sleep(POLL_IDLE if silent or quiet > STOP_AFTER else POLL)
 
 
