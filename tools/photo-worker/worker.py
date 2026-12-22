@@ -261,7 +261,13 @@ def main():
     log.info("обработчик запущен, сайт %s", config["site"])
     worker = Worker(config, log)
     try:
-        worker.run(once="--once" in sys.argv)
+        while True:
+            try:
+                worker.run(once="--once" in sys.argv)
+                break
+            except Exception:  # noqa: BLE001 — запускать его заново некому: окна у него нет
+                log.exception("сбой, продолжу через минуту")
+                time.sleep(60)
     except KeyboardInterrupt:
         pass
     finally:

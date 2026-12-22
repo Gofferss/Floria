@@ -28,7 +28,7 @@
 - Модели Qwen-Image-Edit-2511 (Apache 2.0, Hugging Face): `qwen_image_edit_2511_fp8mixed`, `qwen_2.5_vl_7b_fp8_scaled`, `qwen_image_vae`, `Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16`. Папки указать в `ComfyUI/extra_model_paths.yaml`.
 - `cutout.onnx` — BiRefNet lite, находит границы букета.
 
-Скопировать эту папку на диск, `config.example.json` переименовать в `config.json` и вписать пути. Запуск: `pythonw worker.py`, для проверки с выводом на экран — `python worker.py`.
+Скопировать эту папку на диск, `config.example.json` переименовать в `config.json` и вписать пути. `install.ps1` ставит обработчик в автозапуск и сразу запускает. Для проверки с выводом на экран — `python worker.py`.
 
 `config.json` в репозиторий не кладём. Ключ бота обработчик читает из `.env.local` сайта, а ключ для очереди выводит из него: отдельного пароля нет.
 
