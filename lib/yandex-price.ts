@@ -1,8 +1,9 @@
 import type { Product } from "@/lib/products";
 import type { Category } from "@/lib/categories";
+import { MADE_TO_ORDER_LEAD_DAYS } from "@/lib/checkout";
 
 // ================================================================
-// Прайс-лист для карточки студии в Яндекс Картах и Поиске.
+// Прайс-лист для карточки студии в Яндекс Картах и для Яндекс Товаров.
 //
 // Два вида одного и того же списка: YML — по постоянной ссылке
 // /yandex.xml, её Яндекс Бизнес читает сам; таблица — по их же шаблону,
@@ -44,6 +45,21 @@ function sentence(text: string): string {
 }
 
 /**
+ * Слова, которые Яндекс Товары не допускают в описании: из-за ошибок у четверти
+ * товаров отключают весь список. «Заказ» сюда тоже входит.
+ * Справка: yandex.ru/support/merchants/ru/offers, элемент description.
+ */
+const BANNED = /(?<!\p{L})(?:заказ|скидк|распродаж|дешёв|дешев|подар(?:ок|к)|бесплатн|акци[яиюей]|специальн\p{L}* цен|новинк|аналог|хит(?!\p{L})|new(?!\p{L}))/iu;
+
+/** Убираем целое предложение: без одного слова оно теряет смысл. На сайте текст не меняется. */
+function withoutBanned(text: string): string {
+  return text
+    .split(/(?<=[.!?…])\s+/)
+    .filter((part) => !BANNED.test(part))
+    .join(" ");
+}
+
+/**
  * Букеты, которые сейчас видны на сайте, — по категориям, как в каталоге.
  * «Под заказ» тоже идёт: у Яндекса «нет в наличии» значит «спрятать».
  */
@@ -61,8 +77,8 @@ export function yandexOffers(products: Product[], categories: Category[], siteUr
       continue;
     }
     const perStem = p.pricingMode === "per_stem";
-    const about = tidy(p.description) || (p.composition.length ? `Состав: ${p.composition.join(", ")}` : "");
-    const notes = [about && sentence(about), perStem && "Цена за 1 штуку.", p.availabilityMode === "made_to_order" && "Собираем под заказ."];
+    const about = withoutBanned(tidy(p.description)) || (p.composition.length ? `Состав: ${p.composition.join(", ")}` : "");
+    const notes = [about && sentence(about), perStem && "Цена за 1 штуку.", p.availabilityMode === "made_to_order" && `Срок изготовления — от ${MADE_TO_ORDER_LEAD_DAYS} дней.`];
     offers.push({
       id: p.id,
       category: order.get(p.categorySlug) ?? other,

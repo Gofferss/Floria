@@ -36,7 +36,7 @@ export default async function YandexPricePage() {
         <Link href="/admin/catalog" className="font-body text-sm text-ink/50 underline underline-offset-4 hover:text-gold-600">
           ← Каталог букетов
         </Link>
-        <h1 className="mt-3 font-display text-2xl font-bold text-ink sm:text-3xl">Букеты в Яндекс Картах</h1>
+        <h1 className="mt-3 font-display text-2xl font-bold text-ink sm:text-3xl">Букеты в Яндексе</h1>
         <p className={`mt-2 ${text}`}>Сюда попадает то же, что видит покупатель на сайте: скрытые и несезонные букеты не идут, цены всегда текущие.</p>
       </div>
 
@@ -86,6 +86,18 @@ export default async function YandexPricePage() {
         <p className={`mt-4 ${text}`}>
           В таблице можно отметить до 10 популярных букетов: в столбце «Популярный товар» поставьте «Да» — они встанут на главную вкладку карточки.
         </p>
+      </section>
+
+      <section className={card}>
+        <h2 className={h2}>Яндекс Товары — та же ссылка</h2>
+        <p className={`mt-2 ${text}`}>С Товарами букеты с ценой и фото показываются в самом поиске Яндекса. Кабинет другой: merchants.yandex.ru.</p>
+        <ol className={steps}>
+          <li>Откройте «Магазин» → «Значки магазина». Нужен статус «Значок получен», без него букеты показывают не везде.</li>
+          <li>Откройте «Товары» → «Источники данных» → «Фиды» → «Добавить» → «Указать ссылку на файл».</li>
+          <li>Вставьте ссылку из первого способа, регион продажи — Симферополь.</li>
+          <li>Проверка занимает до 5 рабочих дней. Ошибки будут видны в строке с фидом.</li>
+        </ol>
+        <p className={`mt-4 ${text}`}>Яндекс может позвонить в студию и оформить пробный заказ: ответить нужно за 3 часа, подтвердить заказ — за 24.</p>
       </section>
     </div>
   );
