@@ -121,6 +121,8 @@ const nextConfig = {
     return [
       { source: "/admin/sklad", destination: "/uchet/sklad", permanent: false },
       { source: "/admin/sklad/:path*", destination: "/uchet/sklad/:path*", permanent: false },
+      // Адрес «Правил возврата» вписан в кабинете Яндекса (кнопка «Купить»): не убирать.
+      { source: "/return", destination: "/payment#vozvrat", permanent: false },
     ];
   },
   async headers() {

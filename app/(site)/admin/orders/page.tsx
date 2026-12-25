@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaffUser } from "@/lib/auth/server";
 import { canUseSiteOrders } from "@/lib/auth/roles";
+import { isYandexOrder } from "@/lib/yandex-buy/source";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import type { OrderStatus } from "@/lib/actions/orders";
 import { FloristAcceptedCheckbox } from "@/components/admin/orders/FloristAcceptedCheckbox";
@@ -26,6 +27,7 @@ type AdminOrderRow = {
   created_at: string;
   florist_accepted_at: string | null;
   payment_status: string;
+  utm_source: string | null;
 };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -62,7 +64,7 @@ export default async function AdminOrdersListPage() {
   const { data, error } = await getSupabaseAdmin()
     .from("orders")
     .select(
-      "id, order_number, customer_name, customer_phone, status, total_amount, delivery_date, created_at, florist_accepted_at, payment_status"
+      "id, order_number, customer_name, customer_phone, status, total_amount, delivery_date, created_at, florist_accepted_at, payment_status, utm_source"
     )
     .order("created_at", { ascending: false });
 
@@ -137,6 +139,9 @@ export default async function AdminOrdersListPage() {
                           >
                             {linked.has(order.customer_phone) ? "в Telegram" : "без Telegram"}
                           </span>
+                        )}
+                        {isYandexOrder(order.utm_source) && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-body text-[11px] font-semibold text-amber-900">Яндекс</span>
                         )}
                         {order.payment_status !== "paid" && order.status !== "cancelled" && (
                           <span className="rounded-full bg-red-50 px-2 py-0.5 font-body text-[11px] font-semibold text-red-700">не оплачен</span>

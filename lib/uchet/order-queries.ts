@@ -1,3 +1,4 @@
+import { isYandexOrder } from "@/lib/yandex-buy/source";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { isVtbSandbox } from "@/lib/payments/vtb";
 import { onlinePaymentEnabled } from "@/lib/payments/online";
@@ -52,6 +53,8 @@ export type WorkOrder = {
   isAnonymous: boolean;
   courierComment: string | null;
   adminComment: string | null;
+  /** Оформлен кнопкой «Купить» в Яндексе. */
+  fromYandex: boolean;
   total: number;
   floristAcceptedAt: string | null;
   photos: string[];
@@ -117,6 +120,7 @@ type Row = {
   is_anonymous: boolean;
   courier_comment: string | null;
   admin_comment: string | null;
+  utm_source: string | null;
   total_amount: number | string;
   florist_accepted_at: string | null;
   assembled_photos: string[] | null;
@@ -129,7 +133,7 @@ const SELECT =
   "id, order_number, status, payment_status, is_pickup, delivery_date, delivery_time_from, delivery_time_to, delivery_address, " +
   "delivery_apartment, delivery_entrance, delivery_floor, delivery_intercom_code, recipient_name, recipient_phone, customer_name, " +
   "customer_phone, is_recipient_self, card_text, is_anonymous, courier_comment, admin_comment, total_amount, florist_accepted_at, assembled_photos, " +
-  "assembled_photo_sent_at, updated_at, payment_provider_id, contact_via, contact_request, order_items(product_name, quantity)";
+  "assembled_photo_sent_at, updated_at, payment_provider_id, contact_via, contact_request, utm_source, order_items(product_name, quantity)";
 
 function toWorkOrder(r: Row): WorkOrder {
   const extra = [
@@ -169,6 +173,7 @@ function toWorkOrder(r: Row): WorkOrder {
     isAnonymous: r.is_anonymous === true,
     courierComment: r.courier_comment,
     adminComment: r.admin_comment,
+    fromYandex: isYandexOrder(r.utm_source),
     total,
     floristAcceptedAt: r.florist_accepted_at,
     photos: r.assembled_photos ?? [],
@@ -254,6 +259,7 @@ function toShopOrder(r: ShopRow): WorkOrder {
     isAnonymous: false,
     courierComment: r.courier_comment,
     adminComment: null,
+    fromYandex: false,
     total,
     floristAcceptedAt: null,
     photos: bouquets.flatMap((b) => b.photo_urls ?? []),

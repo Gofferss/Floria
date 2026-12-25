@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { requireStaffAction } from "@/lib/auth/server";
 import { canDeliver } from "@/lib/auth/roles";
 import { notifyCustomerAboutStatus } from "@/lib/telegram/order-notify";
+import { tellYandex } from "@/lib/yandex-buy/push";
 
 // ================================================================
 // Отметки курьера: «забрал, везу» и «доставил».
@@ -61,6 +63,7 @@ export async function courierAdvance(orderId: string, to: "delivering" | "comple
   if (historyError) console.error("[courierAdvance] history", historyError.message);
 
   await notifyCustomerAboutStatus(orderId, to);
+  after(() => tellYandex(orderId, to));
 
   revalidatePath("/uchet", "layout");
   revalidatePath("/admin/orders");

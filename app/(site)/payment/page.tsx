@@ -145,7 +145,8 @@ export default function PaymentPage() {
         </section>
 
         {/* ---------- Отмена и возврат денег ---------- */}
-        <section className="mb-12">
+        {/* Сюда ведёт /return — «Правила возврата» в кабинете Яндекса. */}
+        <section id="vozvrat" className="mb-12 scroll-mt-28">
           <h2 className="font-display text-xl font-bold text-ink sm:text-2xl">
             Отмена заказа и возврат денежных средств
           </h2>

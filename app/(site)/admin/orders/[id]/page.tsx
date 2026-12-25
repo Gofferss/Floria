@@ -9,6 +9,8 @@ import { FloristAcceptedCheckbox } from "@/components/admin/orders/FloristAccept
 import { AssembledPhoto } from "@/components/admin/orders/AssembledPhoto";
 import { MarkOrderPaid } from "@/components/admin/orders/MarkOrderPaid";
 import { SetOrderAddress } from "@/components/admin/orders/SetOrderAddress";
+import { SetOrderGift } from "@/components/admin/orders/SetOrderGift";
+import { isYandexOrder } from "@/lib/yandex-buy/source";
 import { isTelegramLinked } from "@/lib/telegram/bot-link";
 import { ContactLink } from "@/components/orders/ContactLink";
 import type { OrderStatus } from "@/lib/actions/orders";
@@ -61,6 +63,7 @@ type OrderDetail = {
   florist_accepted_at: string | null;
   contact_via: string | null;
   contact_request: boolean;
+  utm_source: string | null;
 };
 
 type OrderItemRow = {
@@ -111,9 +114,12 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
   const orderItems = (items ?? []) as OrderItemRow[];
   // Подключён ли заказчик к боту — от этого зависит, дойдут ли фото и этапы.
   const telegram = await isTelegramLinked(detail.customer_phone);
+  const fromYandex = isYandexOrder(detail.utm_source);
   const paidHow =
     detail.payment_status !== "paid"
       ? null
+      : fromYandex && !detail.payment_method
+        ? "онлайн в Яндексе"
       : detail.payment_provider_id
         ? "онлайн на сайте"
         : detail.payment_method === "cash"
@@ -137,6 +143,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
           <h1 className="mt-1 font-display text-2xl font-bold text-ink sm:text-3xl">{detail.order_number}</h1>
           <p className="mt-1 font-body text-xs text-ink/40">
             Оформлен {dateTimeFormatter.format(new Date(detail.created_at))}
+            {fromYandex && " в Яндексе, кнопкой «Купить»"}
           </p>
         </div>
         <div className="flex flex-col items-end gap-2">
@@ -144,6 +151,18 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
           <FloristAcceptedCheckbox orderId={detail.id} accepted={!!detail.florist_accepted_at} />
         </div>
       </div>
+
+      {fromYandex && detail.status !== "cancelled" && detail.status !== "completed" && (
+        <div className="mb-6">
+          <SetOrderGift
+            orderId={detail.id}
+            name={detail.recipient_name}
+            phone={detail.recipient_phone}
+            cardText={detail.card_text}
+            anonymous={detail.is_anonymous === true}
+          />
+        </div>
+      )}
 
       <div className="grid gap-6 sm:grid-cols-2">
         <section className="rounded-3xl border border-lavender-100 bg-white p-6">

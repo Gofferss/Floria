@@ -59,6 +59,16 @@ function withoutBanned(text: string): string {
     .join(" ");
 }
 
+/** Цена — как в корзине при обычном размере: вилку цен Яндекс не принимает. */
+export function yandexPrice(p: Product): number {
+  return Math.round(p.basePrice + (p.sizes[0]?.priceModifier ?? 0));
+}
+
+/** Кнопка «Купить» — только у собранных букетов: один стебель курьер не повезёт. */
+export function canBuyOnYandex(p: Product): boolean {
+  return p.pricingMode === "bouquet" && yandexPrice(p) > 0;
+}
+
 /**
  * Букеты, которые сейчас видны на сайте, — по категориям, как в каталоге.
  * «Под заказ» тоже идёт: у Яндекса «нет в наличии» значит «спрятать».
@@ -70,8 +80,7 @@ export function yandexOffers(products: Product[], categories: Category[], siteUr
   const offers: YandexOffer[] = [];
 
   for (const p of products) {
-    // Цена — как в корзине при обычном размере: вилку цен Яндекс не принимает.
-    const price = Math.round(p.basePrice + (p.sizes[0]?.priceModifier ?? 0));
+    const price = yandexPrice(p);
     if (price <= 0) {
       noPrice.push(p);
       continue;
@@ -137,6 +146,8 @@ export function yandexYml(offers: YandexOffer[], siteUrl: string, now = new Date
       ...(o.picture ? [tag("picture", o.picture)] : []),
       ...(o.description ? [tag("description", o.description)] : []),
       tag("url", o.url),
+      // Без этой строки кнопка «Купить» в Яндексе появится и у цветка поштучно.
+      ...(o.perStem ? ['        <param name="is_checkout_enabled">false</param>'] : []),
       "      </offer>",
     ]),
     "    </offers>",

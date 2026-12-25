@@ -14,6 +14,7 @@ import { CloseButton, Panel } from "@/components/uchet/Overlay";
 import { AssembledPhoto } from "@/components/admin/orders/AssembledPhoto";
 import { MarkOrderPaid } from "@/components/admin/orders/MarkOrderPaid";
 import { SetOrderAddress } from "@/components/admin/orders/SetOrderAddress";
+import { SetOrderGift } from "@/components/admin/orders/SetOrderGift";
 import type { PaymentMethodOption } from "@/lib/uchet/pos-queries";
 import { ShopOrderPanel } from "@/components/uchet/zakazy/ShopOrderPanel";
 import { ShopOrderForm } from "@/components/uchet/zakazy/ShopOrderForm";
@@ -303,6 +304,9 @@ export function OrderPanel({ order: o, onClose }: { order: WorkOrder; onClose: (
         )}
         {o.source === "site" && !o.isPickup && !o.address && !["cancelled", "completed"].includes(o.status) && (
           <SetOrderAddress orderId={o.id} recipientPhone={o.recipientPhone} anonymous={o.isAnonymous} />
+        )}
+        {o.fromYandex && !["cancelled", "completed"].includes(o.status) && (
+          <SetOrderGift orderId={o.id} name={o.recipientName} phone={o.recipientPhone} cardText={o.cardText} anonymous={o.isAnonymous} />
         )}
         {/* Заказ сайта оплатили не через сайт (перевод, наличные) — отметить, чтобы курьер не просил деньги снова. */}
         {o.source === "site" && !o.paid && o.status !== "cancelled" && <MarkOrderPaid orderId={o.id} total={o.total} />}

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { randomUUID } from "crypto";
 import { notifyCustomerAboutStatus, sendAssembledPhotoToCustomer } from "@/lib/telegram/order-notify";
 import { requireStaffAction } from "@/lib/auth/server";
@@ -14,6 +15,10 @@ import { refreshOrderWidget } from "@/lib/telegram/order-widget";
 import { cancelPaymentOrder, getPaymentOrder, isVtbSandbox, PAID_STATUSES } from "@/lib/payments/vtb";
 import { currentGatewayId } from "@/lib/payments/gateway-id";
 import { confirmPaidOrder } from "@/lib/payments/confirm";
+import { CARD_TEXT_MAX } from "@/lib/card-message";
+import { toE164RussianPhone } from "@/lib/phone-mask";
+import { tellYandex } from "@/lib/yandex-buy/push";
+import { YANDEX_BUY_SOURCE } from "@/lib/yandex-buy/source";
 
 // ================================================================
 // Управление статусом заказа из /admin/orders: сотрудник меняет его
@@ -120,6 +125,7 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus): P
   // «готов» и «отменён» требуют разговора, а не автосообщения.
   // Сбой отправки статус не откатывает: он уже сохранён.
   await notifyCustomerAboutStatus(orderId, status);
+  after(() => tellYandex(orderId, status));
 
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/admin/orders");
@@ -359,6 +365,45 @@ export async function setOrderAddress(orderId: string, address: string, apartmen
   revalidatePath(`/admin/orders/${orderId}`);
   revalidatePath("/uchet/zakazy");
   revalidatePath("/uchet/dostavki");
+  return { success: true };
+}
+
+/**
+ * Заказ из Яндекса: вписать получателя, открытку и анонимность — их узнают
+ * по телефону (components/admin/orders/SetOrderGift.tsx).
+ */
+export async function setOrderGift(
+  orderId: string,
+  gift: { name: string; phone: string; cardText: string; anonymous: boolean }
+): Promise<ActionResult> {
+  await requireStaff();
+  const name = gift.name.trim().slice(0, 200);
+  const phone = toE164RussianPhone(gift.phone);
+  const card = gift.cardText.trim();
+  if (!name) return { success: false, error: "Впишите имя получателя" };
+  if (!phone) return { success: false, error: "Проверьте телефон получателя" };
+  if (card.length > CARD_TEXT_MAX) return { success: false, error: `Текст открытки длиннее ${CARD_TEXT_MAX} символов` };
+
+  const admin = getSupabaseAdmin();
+  const { data: order } = await admin.from("orders").select("customer_name, customer_phone").eq("id", orderId).maybeSingle();
+  if (!order) return { success: false, error: "Заказ не найден" };
+  const self = phone === order.customer_phone && name === order.customer_name;
+  if (self && gift.anonymous) return { success: false, error: "Букет самому покупателю не бывает анонимным — впишите получателя" };
+
+  const { data, error } = await admin
+    .from("orders")
+    .update({ recipient_name: name, recipient_phone: phone, is_recipient_self: self, card_text: card || null, is_anonymous: gift.anonymous })
+    .eq("id", orderId)
+    .eq("utm_source", YANDEX_BUY_SOURCE)
+    .not("status", "in", "(completed,cancelled)")
+    .select("id");
+  if (error || !data?.length) {
+    console.error("[setOrderGift]", error?.message ?? "не заказ Яндекса или уже закрыт");
+    return { success: false, error: "Не удалось сохранить — обновите страницу" };
+  }
+  await refreshOrderWidget(orderId);
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/uchet", "layout");
   return { success: true };
 }
 

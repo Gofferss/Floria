@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 import { notifyStaffTelegram } from "@/lib/n8n";
 import { escapeTelegramHtml } from "@/lib/telegram/bot";
 import { reportHealth } from "@/lib/health-report";
+import { dropOldDrafts } from "@/lib/yandex-buy/orders";
 
 export const runtime = "nodejs";
 
@@ -150,6 +151,9 @@ export async function POST(request: Request) {
     const orders = await retryOrders(cutoff);
     const contacts = await retryContacts(cutoff);
     const stillFailing = orders.stillFailing + contacts.stillFailing;
+    // Заодно, раз задача всё равно ходит по расписанию. Сбой уборки
+    // не повод говорить, что не доходят сообщения.
+    await dropOldDrafts().catch((e) => console.error("[notifications/retry]", e instanceof Error ? e.message : e));
 
     await reportHealth({
       key: "staff-notify",

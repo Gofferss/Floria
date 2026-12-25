@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getSupabaseAdmin, supabase } from "@/lib/supabase";
 import { inSeasonFilter, normalizeSeasonMonths } from "@/lib/season";
 
 // ================================================================
@@ -217,6 +217,17 @@ export async function getAddons(): Promise<Product[]> {
 
   if (error) throw new Error(`дополнения: ${error.message}`);
   return (data as unknown as ProductRow[]).map(mapRow);
+}
+
+/**
+ * Товары по id вместе со скрытыми — для заказов из Яндекса: там корзина
+ * чужая, и букет могли скрыть, пока человек оформлял. При сбое базы бросает
+ * ошибку: пустой ответ означал бы, что всё распродано.
+ */
+export async function getProductsByIds(ids: string[]): Promise<(Product & { isActive: boolean })[]> {
+  const { data, error } = await getSupabaseAdmin().from("products").select(`${PRODUCT_SELECT}, is_active`).in("id", ids);
+  if (error) throw new Error(`товары по id: ${error.message}`);
+  return (data as unknown as (ProductRow & { is_active: boolean })[]).map((row) => ({ ...mapRow(row), isActive: row.is_active === true }));
 }
 
 /**
