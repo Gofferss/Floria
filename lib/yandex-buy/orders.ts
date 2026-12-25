@@ -10,8 +10,8 @@ import { escapeTelegramHtml } from "@/lib/telegram/bot";
 import { confirmOrderToCustomer } from "@/lib/telegram/order-notify";
 import { refreshOrderWidget } from "@/lib/telegram/order-widget";
 import { YandexReply, asObject, asText, required } from "@/lib/yandex-buy/api";
-import { addressLine, isInCity, isTooLate, readAddress, readWhen } from "@/lib/yandex-buy/delivery";
-import { actualInventory, loadGoods, readItems } from "@/lib/yandex-buy/goods";
+import { addressLine, earliestWhen, isInCity, isTooLate, readAddress, readWhen } from "@/lib/yandex-buy/delivery";
+import { actualInventory, hasMadeToOrder, loadGoods, readItems } from "@/lib/yandex-buy/goods";
 
 // ================================================================
 // Заказ по кнопке «Купить» в Яндексе — от черновика до отмены.
@@ -31,7 +31,8 @@ type Draft = {
     customer_name: string;
     customer_phone: string;
     customer_email: string | null;
-    delivery_address: string;
+    is_pickup: boolean;
+    delivery_address: string | null;
     delivery_apartment: string | null;
     delivery_entrance: string | null;
     delivery_floor: string | null;
@@ -48,6 +49,8 @@ type Draft = {
   items: DraftItem[];
   timeLabel: string;
   inCity: boolean;
+  /** День, который пообещал Яндекс, если студия к нему не успевает. */
+  promisedDate: string | null;
 };
 
 function newOrderNumber(): string {
@@ -67,12 +70,16 @@ export async function openCheckout(body: Record<string, unknown>): Promise<{ ord
   const email = asText(customer.email, 254);
 
   const delivery = asObject(body.delivery);
-  if (delivery.delivery_method !== "courier") throw new YandexReply(400, "Студия привозит заказы курьером, других способов доставки нет");
-  const address = readAddress(delivery.address);
-  if (!address.street) throw new YandexReply(400, "Invalid request format: delivery.address.address");
-  const when = readWhen(delivery.delivery_date_interval);
-  if (!when) throw new YandexReply(400, "Invalid request format: delivery.delivery_date_interval");
-  const deliveryPrice = Number(delivery.price);
+  const isPickup = delivery.delivery_method === "self_pickup";
+  if (!isPickup && delivery.delivery_method !== "courier") {
+    throw new YandexReply(400, "выбран пункт выдачи, а студия отдаёт букеты только курьером или самовывозом. Отключите пункты выдачи в кабинете YCP");
+  }
+  // У самовывоза Яндекс присылает адрес самой студии — в заказе он не нужен.
+  const address = isPickup ? null : readAddress(delivery.address);
+  if (address && !address.street) throw new YandexReply(400, "Invalid request format: delivery.address.address");
+  const asked = readWhen(delivery.delivery_date_interval);
+  if (!asked && !isPickup) throw new YandexReply(400, "Invalid request format: delivery.delivery_date_interval");
+  const deliveryPrice = Number(delivery.price ?? (isPickup ? 0 : NaN));
   if (!Number.isFinite(deliveryPrice) || deliveryPrice < 0) throw new YandexReply(400, "Invalid request format: delivery.price");
 
   const admin = getSupabaseAdmin();
@@ -90,21 +97,26 @@ export async function openCheckout(body: Record<string, unknown>): Promise<{ ord
     if (good.price !== i.price) throw conflict("Цена изменилась");
     return { product_id: good.id, name: good.name, price: good.price, quantity: i.quantity };
   });
-  const madeToOrder = lines.some((l) => goods.get(l.product_id)?.product.availabilityMode === "made_to_order");
-  if (isTooLate(when, madeToOrder)) throw conflict("Выбранное время доставки уже недоступно");
+  const toOrder = hasMadeToOrder(goods);
+  const late = asked !== null && isTooLate(asked, toOrder);
+  // Дни считал сайт — покупатель выберет другой. Дни из настроек кабинета Яндекс
+  // предложит те же самые, и отказ потерял бы заказ: берём и просим договориться.
+  if (late && (delivery.service_type === "ycp" || delivery.ycp_delivery_option_id)) throw conflict("Выбранное время доставки уже недоступно");
+  const when = asked && !late ? asked : earliestWhen(toOrder);
 
   const draft: Draft = {
     order: {
       customer_name: name,
       customer_phone: phone,
       customer_email: isValidEmail(email) ? email : null,
-      delivery_address: addressLine(address),
-      delivery_apartment: address.apartment || null,
-      delivery_entrance: address.entrance || null,
-      delivery_floor: address.floor || null,
-      delivery_intercom_code: address.intercom || null,
-      delivery_lat: address.lat,
-      delivery_lon: address.lon,
+      is_pickup: isPickup,
+      delivery_address: address && addressLine(address),
+      delivery_apartment: address?.apartment || null,
+      delivery_entrance: address?.entrance || null,
+      delivery_floor: address?.floor || null,
+      delivery_intercom_code: address?.intercom || null,
+      delivery_lat: address?.lat ?? null,
+      delivery_lon: address?.lon ?? null,
       delivery_date: when.date,
       delivery_time_from: when.from,
       delivery_time_to: when.to,
@@ -115,7 +127,8 @@ export async function openCheckout(body: Record<string, unknown>): Promise<{ ord
     },
     items: lines,
     timeLabel: when.label,
-    inCity: isInCity(address),
+    inCity: !address || isInCity(address),
+    promisedDate: late ? asked.date : null,
   };
 
   // Повтор того же запроса не меняет номер, который покупатель уже видел.
@@ -207,11 +220,12 @@ function staffDetails(draft: Draft, number: number | null): string {
   return (
     `Откуда: <b>кнопка «Купить» в Яндексе</b>${number ? `, № ${number}` : ""}\n` +
     `📞 <b>Позвоните до сборки</b>: Яндекс не спрашивает, кому букет, что написать в открытке и называть ли отправителя\n` +
-    `🚚 Доставка: ${escapeTelegramHtml(o.delivery_date)}, ${escapeTelegramHtml(draft.timeLabel)}\n` +
-    `Адрес: ${escapeTelegramHtml([o.delivery_address, ...extra].join(", "))}\n` +
+    `${o.is_pickup ? "🏪 Самовывоз" : "🚚 Доставка"}: ${escapeTelegramHtml(o.delivery_date)}, ${escapeTelegramHtml(draft.timeLabel)}\n` +
+    (draft.promisedDate ? `❗️ <b>Яндекс пообещал ${escapeTelegramHtml(draft.promisedDate)}, но к этому дню не успеть</b> — договоритесь о дне\n` : "") +
+    (o.is_pickup ? "" : `Адрес: ${escapeTelegramHtml([o.delivery_address, ...extra].join(", "))}\n`) +
     (draft.inCity ? "" : `❗️ <b>Похоже, адрес не в Симферополе</b> — уточните, сможем ли привезти\n`) +
     `\n<b>Состав:</b>\n${draft.items.map((i) => `• ${escapeTelegramHtml(i.name)} × ${i.quantity} — ${i.price * i.quantity} ₽`).join("\n")}\n` +
-    (o.courier_comment ? `\n<b>Комментарий курьеру:</b> ${escapeTelegramHtml(o.courier_comment)}\n` : "")
+    (o.courier_comment ? `\n<b>Комментарий${o.is_pickup ? "" : " курьеру"}:</b> ${escapeTelegramHtml(o.courier_comment)}\n` : "")
   );
 }
 
@@ -227,7 +241,7 @@ async function announce(p: { orderId: string; number: string; draft: Draft; deta
     recipientName: o.customer_name,
     deliveryDate: o.delivery_date,
     deliveryTimeLabel: p.draft.timeLabel,
-    address: o.delivery_address,
+    address: o.delivery_address ?? "Самовывоз",
     totalAmount: total,
     itemsCount: p.draft.items.reduce((sum, i) => sum + i.quantity, 0),
   });
@@ -245,13 +259,13 @@ async function announce(p: { orderId: string; number: string; draft: Draft; deta
     console.error(`[yandex-buy] заказ ${p.number}: студии не сообщили — дошлёт задача добора`);
   }
 
-  await confirmOrderToCustomer(p.orderId, { deliveryDate: o.delivery_date, timeLabel: p.draft.timeLabel, total, isPickup: false });
+  await confirmOrderToCustomer(p.orderId, { deliveryDate: o.delivery_date, timeLabel: p.draft.timeLabel, total, isPickup: o.is_pickup });
   if (p.paid) await settleSiteOrderBonuses({ id: p.orderId, number: p.number, customerId: p.customerId, bonusUsed: 0, total, paidVia: "manual" });
 }
 
 /** Покупатель не закончил оформление. Его данные больше не нужны. */
-export async function cancelCheckout(query: URLSearchParams): Promise<Record<string, never>> {
-  const session = required(query.get("session_id"), "session_id");
+export async function cancelCheckout(query: URLSearchParams, body: Record<string, unknown>): Promise<Record<string, never>> {
+  const session = required(query.get("session_id") ?? body.session_id, "session_id");
   const admin = getSupabaseAdmin();
   const { data, error } = await admin.from("yandex_orders").update({ status: "cancelled", draft: null }).eq("session_id", session).eq("status", "open").select("session_id");
   if (error) throw new Error(`отмена оформления: ${error.message}`);
@@ -275,21 +289,24 @@ async function findOrder(yandexId: string): Promise<{ order: LinkedOrder | null 
   return data ? { order: data.orders as unknown as LinkedOrder | null } : null;
 }
 
-/** Покупатель отменил уже оформленный заказ в Яндексе. */
-export async function cancelOrder(query: URLSearchParams): Promise<Record<string, never>> {
-  const yandexId = required(query.get("order_id"), "order_id");
+/**
+ * Уже оформленный заказ отменили в Яндексе. Номер ждём и в адресе, и в теле:
+ * в «заказ оформлен» Яндекс уже перенёс его в тело, адрес там устарел.
+ */
+export async function cancelOrder(query: URLSearchParams, body: Record<string, unknown>): Promise<Record<string, never>> {
+  const yandexId = required(query.get("order_id") ?? body.order_id, "order_id");
   const found = await findOrder(yandexId);
-  if (!found) throw new YandexReply(404, "Заказ не найден");
+  if (!found) throw new YandexReply(404, `Заказ ${yandexId} не найден`);
   const { order } = found;
   if (!order) return {};
-  if (order.status === "completed") throw new YandexReply(400, "Заказ уже доставлен");
+  if (order.status === "completed") throw new YandexReply(400, `Заказ ${order.order_number} уже выполнен`);
 
   const admin = getSupabaseAdmin();
   if (order.status !== "cancelled") {
     // Условие на статус: флорист мог отменить или довезти заказ в ту же секунду.
     const { data, error } = await admin.from("orders").update({ status: "cancelled" }).eq("id", order.id).eq("status", order.status).select("id");
     if (error) throw new Error(`отмена заказа: ${error.message}`);
-    if (data.length === 0) return cancelOrder(query);
+    if (data.length === 0) return cancelOrder(query, body);
     const { error: historyError } = await admin.from("order_status_history").insert({ order_id: order.id, status: "cancelled", comment: "Покупатель отменил в Яндексе" });
     if (historyError) console.error("[yandex-buy] история:", historyError.message);
     after(() => announceCancel(order));

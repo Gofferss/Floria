@@ -146,8 +146,8 @@ export function yandexYml(offers: YandexOffer[], siteUrl: string, now = new Date
       ...(o.picture ? [tag("picture", o.picture)] : []),
       ...(o.description ? [tag("description", o.description)] : []),
       tag("url", o.url),
-      // Без этой строки кнопка «Купить» в Яндексе появится и у цветка поштучно.
-      ...(o.perStem ? ['        <param name="is_checkout_enabled">false</param>'] : []),
+      // Кнопка «Купить» в Яндексе: у букета есть, у цветка поштучно нет. Помечаем всех, как просит их справка.
+      `        <param name="is_checkout_enabled">${!o.perStem}</param>`,
       "      </offer>",
     ]),
     "    </offers>",

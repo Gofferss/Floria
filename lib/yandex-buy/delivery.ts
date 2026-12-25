@@ -75,7 +75,14 @@ export function deliveryOptions(hasMadeToOrder: boolean, now = new Date()) {
   );
 }
 
+const ASK_TIME = "время уточните по телефону";
+
 export type When = { date: string; from: string | null; to: string | null; label: string };
+
+/** Ближайший день, к которому студия успеет. Час — по телефону. */
+export function earliestWhen(toOrder: boolean, now = new Date()): When {
+  return { date: earliestDeliveryDate({ hasMadeToOrder: toOrder, now }), from: null, to: null, label: ASK_TIME };
+}
 
 /**
  * День и часы, которые выбрал покупатель. Пустые часы бывают, если доставку
@@ -91,7 +98,7 @@ export function readWhen(value: unknown): When | null {
   const from = time(start.time);
   const to = time(end.time);
   const whole = from !== null && to !== null && asText(end.date, 10) === date;
-  return whole ? { date, from, to, label: `${from}–${to}` } : { date, from: null, to: null, label: "время уточните по телефону" };
+  return whole ? { date, from, to, label: `${from}–${to}` } : { date, from: null, to: null, label: ASK_TIME };
 }
 
 /** День уже не подходит: оформляли долго или букет собираем от двух дней. */
